@@ -66,7 +66,11 @@ var AI = (window.AI = window.AI || {});
     spark:  svg('<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9L12 3.5z"/>'),
     check:  svg('<path d="M5 12.5 9.5 17 19 7.5"/>'),
     key:    svg('<circle cx="8" cy="15" r="4"/><path d="M11 12 20 3"/><path d="M17 6l2.5 2.5"/><path d="M14.5 8.5 17 11"/>'),
-    globe:  svg('<circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8"/><path d="M12 3.6c2.2 2.3 3.3 5.2 3.3 8.4s-1.1 6.1-3.3 8.4c-2.2-2.3-3.3-5.2-3.3-8.4S9.8 5.9 12 3.6z"/>')
+    globe:  svg('<circle cx="12" cy="12" r="8.4"/><path d="M3.6 12h16.8"/><path d="M12 3.6c2.2 2.3 3.3 5.2 3.3 8.4s-1.1 6.1-3.3 8.4c-2.2-2.3-3.3-5.2-3.3-8.4S9.8 5.9 12 3.6z"/>'),
+    speaker:svg('<path d="M4 9.5h3.2L12 5.6v12.8L7.2 14.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6"/><path d="M18 6.6a7.5 7.5 0 0 1 0 10.8"/>'),
+    mic:    svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v3"/><path d="M8.5 21h7"/>'),
+    pause:  svg('<rect x="8" y="6" width="3" height="12" rx="1" fill="currentColor" stroke="none"/><rect x="13" y="6" width="3" height="12" rx="1" fill="currentColor" stroke="none"/>'),
+    wave:   svg('<path d="M4 10v4"/><path d="M8 7v10"/><path d="M12 4.5v15"/><path d="M16 7v10"/><path d="M20 10v4"/>')
   };
 
   /* ---------- markdown-lite ---------- */
