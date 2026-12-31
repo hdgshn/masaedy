@@ -1212,14 +1212,17 @@
         var name = 'masaedy-' + Date.now() + '.png';
         var file = null;
         try { file = new File([blob], name, { type: 'image/png' }); } catch (e) {}
-        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
-          navigator.share({ files: [file], title: 'مساعدي' }).then(closeSheet).catch(function () {});
+        function download() {
+          var a = document.createElement('a');
+          a.href = dataUrl; a.download = name;
+          document.body.appendChild(a); a.click(); a.remove();
+          closeSheet(); toast('الصورة اتنزلت — تقدر تبعتها من المعرض');
+        }
+        if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+          navigator.share({ files: [file], title: 'مساعدي' }).then(closeSheet).catch(function () { download(); });
           return;
         }
-        var a = document.createElement('a');
-        a.href = dataUrl; a.download = name;
-        document.body.appendChild(a); a.click(); a.remove();
-        closeSheet(); toast('الصورة اتنزلت — تقدر تبعتها من المعرض');
+        download();
       });
     });
   }
