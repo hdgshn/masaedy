@@ -15,9 +15,10 @@ var AI = (window.AI = window.AI || {});
       keyUrl: 'https://aistudio.google.com/apikey',
       base: 'https://generativelanguage.googleapis.com/v1beta',
       chat: [
-        { id: 'gemini-2.5-flash', name: 'جيميناي 2.5 فلاش', desc: 'سريع ومتوازن — الأفضل للاستخدام اليومي', tag: 'مقترح' },
-        { id: 'gemini-2.5-pro',   name: 'جيميناي 2.5 برو',   desc: 'أعمق في التفكير والشرح' },
-        { id: 'gemini-3-flash',   name: 'جيميناي 3 فلاش',    desc: 'الأحدث (لو متاح لحسابك)' }
+        { id: 'gemini-3.8-flash',       name: 'جيميناي 3.8 فلاش', desc: 'سريع وذكي — الأفضل للاستخدام اليومي', tag: 'افتراضي' },
+        { id: 'gemini-3.5-flash',       name: 'جيميناي 3.5 فلاش', desc: 'نسخة أقدم شوية وأخف' },
+        { id: 'gemini-3.1-pro-preview', name: 'جيميناي 3.1 برو',  desc: 'للأسئلة الصعبة والشرح الطويل' },
+        { id: 'gemini-2.5-pro',         name: 'جيميناي 2.5 برو',  desc: 'أعمق في التفكير' }
       ],
       image: [
         { id: 'gemini-3.1-flash-image', name: 'جيميناي 3.1 فلاش للصور', desc: 'الأحدث في تعديل الصور', tag: 'مقترح' },
