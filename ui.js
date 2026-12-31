@@ -216,22 +216,35 @@
         '<input class="input" id="key-input" dir="ltr" type="password" placeholder="' +
         (S.provider === 'gemini' ? 'AIza...' : 'sk-...') + '" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
       extra +
+      '<div id="key-err" class="keyerr" style="display:none"></div>' +
       '<div class="row" style="margin-top:14px">' +
-        '<button class="btn primary" id="key-save">حفظ وابدأ</button>' +
+        '<button class="btn primary" id="key-save">حفظ</button>' +
         '<button class="btn ghost" id="key-cancel">بعدين</button>' +
       '</div>'
     );
     var inp = $('#key-input');
     setTimeout(function () { try { inp.focus(); } catch (e) {} }, 260);
-    $('#key-save').addEventListener('click', function () {
+    $('#key-save').addEventListener('click', async function () {
       var v = (inp.value || '').trim();
+      var err = $('#key-err');
+      if (err) { err.style.display = 'none'; err.textContent = ''; }
       if (v.length < 8) { toast('المفتاح قصير أوي — اتأكد إنك نسخته كامل'); return; }
+      var btn = $('#key-save');
+      btn.disabled = true; btn.textContent = 'بتأكد من المفتاح…';
+      try {
+        await A.listModels(S.provider, v);          // real request, nothing saved yet
+      } catch (e) {
+        var info = A.errorInfo(e, { provider: S.provider, kind: 'chat' });
+        if (err) { err.textContent = info.title + '. ' + info.body; err.style.display = 'block'; }
+        btn.disabled = false; btn.textContent = 'حفظ';
+        return;
+      }
       A.setKey(S.provider, v);
       closeSheet();
-      toast('المفتاح اتحفظ');
       S.notice = null;
       showView('chat');
       renderMessages();
+      toast('المفتاح شغال واتحفظ ✓');
       checkKey(true);
     });
     $('#key-cancel').addEventListener('click', closeSheet);
@@ -399,6 +412,7 @@
       b.addEventListener('click', function () {
         var act = b.getAttribute('data-act');
         if (act === 'settings') showView('settings');
+        else if (act === 'key') openKeySheet();
         else if (act === 'retry') {
           var c = activeChat();
           var holder = b.closest('[data-err]');
@@ -1125,7 +1139,7 @@
       S.notice = {
         kind: 'nokey', title: 'محتاج مفتاح مرة واحدة بس',
         body: 'التطبيق محتاج مفتاح Google AI Studio عشان يرد. حطه من الإعدادات مرة واحدة، وهيتحفظ على الجهاز ده ويفضل شغال.',
-        actions: [{ label: 'حط المفتاح', act: 'settings' }, { label: 'هات مفتاح', kind: 'link', href: A.PROVIDERS.gemini.keyUrl }]
+        actions: [{ label: 'حط المفتاح', act: 'key' }, { label: 'هات مفتاح', kind: 'link', href: A.PROVIDERS.gemini.keyUrl }]
       };
     }
     renderMessages();
