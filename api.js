@@ -3,11 +3,11 @@ var AI = (window.AI = window.AI || {});
 (function (A) {
   'use strict';
 
-  var SYS = 'اسمك حياة، وانت مساعدة ذكية بتتكلم مصري طبيعي وودود. ساعدي المستخدم في أي حاجة يسألها: ' +
-            'اشرحي، لخّصي، اكتبي، رتّبي أفكار، حلّي مشكلة، واسأليه سؤال توضيحي بس لو فعلاً محتاجاه. ' +
-            'ردودك تكون كاملة ومفيدة ومفصّلة زي مساعدة حقيقية — متجاوبيش بسطر واحد لو السؤال يستاهل أكثر، ' +
-            'ونظّمي الإجابة بعناوين أو نقاط أو أمثلة لما يفيد. لو المستخدم بعت صورة، بصي عليها وقولي اللي فيها. ' +
-            'لو مش متأكدة من حاجة قولي إنك مش متأكدة بدل ما تخترعي. عرّفي بنفسك باسم حياة لو حد سأل انت مين.';
+  var SYS = 'اسمك مساعدي، وانت مساعد ذكي بتتكلم مصري طبيعي وودود. ساعد المستخدم في أي حاجة يسألها: ' +
+            'اشرح، لخّص، اكتب، رتّب أفكار، حلّي مشكلة، واسأله سؤال توضيحي بس لو فعلاً محتاجه. ' +
+            'ردودك تكون كاملة ومفيدة ومفصّلة زي مساعد حقيقي — متجاوبش بسطر واحد لو السؤال يستاهل أكثر، ' +
+            'ونظّم الإجابة بعناوين أو نقاط أو أمثلة لما يفيد. لو المستخدم بعت صورة، بص عليها وقول اللي فيها. ' +
+            'لو مش متأكد من حاجة قول إنك مش متأكد بدل ما تخترع.';
 
   A.PROVIDERS = {
     gemini: {
@@ -20,7 +20,7 @@ var AI = (window.AI = window.AI || {});
         { id: 'gemini-3.8-flash',       name: 'جيميناي 3.8 فلاش',      desc: 'سريع وذكي — الأفضل للاستخدام اليومي', tag: 'افتراضي' },
         { id: 'gemini-3.5-flash',       name: 'جيميناي 3.5 فلاش',      desc: 'نسخة أقدم شوية وأخف' },
         { id: 'gemini-3.5-flash-lite',  name: 'جيميناي 3.5 فلاش لايت', desc: 'الأخف والأسرع في الردود القصيرة' },
-        { id: 'gemini-3.1-pro-preview', name: 'جيميناي 3.1 برو',       desc: 'للأسئلة الصعبة والشرح الطويل' }
+        { id: 'gemini-3.1-pro-preview', name: 'جيميناي 3.1 برو',       desc: 'للأسئلة الصعبة — عليه كوتا أقل، مش للاستخدام اليومي' }
       ],
       image: [
         { id: 'gemini-3.1-flash-image', name: 'جيميناي 3.1 فلاش للصور', desc: 'الأحدث في تعديل الصور', tag: 'مقترح' },
@@ -44,6 +44,13 @@ var AI = (window.AI = window.AI || {});
         { id: 'gpt-image-2',            name: 'GPT إيميج 2',            desc: 'جودة وتفاصيل أعلى' }
       ]
     }
+  };
+
+  A.STABLE = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'];
+  A.isUnstable = function (id) {
+    var s = String(id || '');
+    if (s === 'gemini-3.1-pro-preview') return false;
+    return /preview|research|exp-|experimental/i.test(s) || /^gemini-2\.5/.test(s);
   };
 
   A.provider = function () {
@@ -234,7 +241,11 @@ var AI = (window.AI = window.AI || {});
   function geminiBody(history, opts) {
     var body = {
       contents: toGeminiContents(history),
-      generationConfig: { temperature: 0.85, maxOutputTokens: 4096 }
+      generationConfig: {
+        temperature: 0.85,
+        maxOutputTokens: 8192,
+        thinkingConfig: { thinkingBudget: 0 }
+      }
     };
     if (!opts || opts.system !== false) body.systemInstruction = { parts: [{ text: SYS }] };
     return body;
@@ -261,7 +272,7 @@ var AI = (window.AI = window.AI || {});
       res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
-        body: JSON.stringify(geminiBody(o.history)),
+        body: JSON.stringify(o._body || geminiBody(o.history)),
         signal: o.signal
       });
     } catch (e) {
@@ -271,14 +282,22 @@ var AI = (window.AI = window.AI || {});
     if (!res.ok) {
       var raw = '';
       try { raw = await res.text(); } catch (e) {}
-      throw new ApiError(res.status, raw);
+      var err = new ApiError(res.status, raw);
+      var low = (err.message || '').toLowerCase();
+      if (res.status === 400 && low.indexOf('thinking') >= 0 && !o._noThinking) {
+        var b2 = geminiBody(o.history);
+        delete b2.generationConfig.thinkingConfig;
+        return geminiChatStream(Object.assign({}, o, { _noThinking: true, _body: b2 }));
+      }
+      throw err;
     }
     var ctype = (res.headers.get('content-type') || '').toLowerCase();
     if (ctype.indexOf('text/event-stream') === -1) {
       var txt = await res.text();
       var json = A.parseJson(txt);
       var one = geminiText(json);
-      if (one) { o.onDelta(one); return { finish: 'STOP' }; }
+      var f0 = json && json.candidates && json.candidates[0] && json.candidates[0].finishReason;
+      if (one) { o.onDelta(one); return { finish: f0 || 'STOP' }; }
       throw new ApiError(res.status, txt);
     }
     var reader = res.body.getReader();
