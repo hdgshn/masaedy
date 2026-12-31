@@ -58,6 +58,7 @@
     FILES.forEach(function (f, i) {
       var s = document.createElement('script');
       s.src = f + '?v=' + encodeURIComponent(v);
+      s.async = false;   // keep core -> api -> ui execution order (defer is ignored for DOM-inserted scripts)
       s.defer = true;
       if (i === FILES.length - 1) s.onerror = fail;
       document.body.appendChild(s);
