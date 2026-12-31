@@ -951,7 +951,12 @@
     var stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
-    } catch (e) { toast('محتاج إذن المايك من المتصفح'); return; }
+    } catch (e) {
+      if (e && e.name === 'NotFoundError') toast('مفيش مايك على الجهاز ده — افتحه من موبايل فيه مايك');
+      else if (e && e.name === 'NotAllowedError') toast('محتاج إذن المايك من المتصفح');
+      else toast('مش قادر أوصل للمايك');
+      return;
+    }
     rec.stream = stream; rec.chunks = []; rec.cancelled = false;
     var mr;
     try { mr = new MediaRecorder(stream); } catch (e) { toast('مش قادر أسجل على المتصفح ده'); return; }
