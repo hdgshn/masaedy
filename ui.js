@@ -476,7 +476,7 @@
     var meta = '<div class="meta"><span>' + esc(A.fmtTime(m.ts)) + '</span>' +
       (m.stopped ? '<span>· اتوقف</span>' : '') +
       ((m.text || '').length ? '<button class="act" type="button" data-copy="' + m.id + '">' + I.copy + ' نسخ</button>' : '') +
-      (!isUser && !m.pending && getKey() && (m.text || '').length > 2 ? '<button class="act" type="button" data-speak="' + m.id + '">' + I.speaker + ' اسمعها</button>' : '') +
+      (!isUser && !m.pending && (m.text || '').length > 2 ? '<button class="act" type="button" data-speak="' + m.id + '">' + I.speaker + ' اسمعها</button>' : '') +
       (!isUser && !m.pending ? '<button class="act" type="button" data-regen="' + m.id + '">' + I.refresh + ' إعادة</button>' : '') +
       '</div>';
     return '<div class="msg ' + (isUser ? 'user' : 'ai') + '" data-id="' + m.id + '">' +
@@ -1343,7 +1343,7 @@
     renderMessages();
     scrollBottom();
     if (getKey()) checkKey(true);
-    if (!getKey()) { var micB = $('#btn-mic'); if (micB) micB.hidden = true; }
+
 
     loadRems();
     setTimeout(tickRems, 1200);
