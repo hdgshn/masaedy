@@ -40,6 +40,14 @@
 <div id="app" hidden></div>
 <noscript><p style="padding:24px;line-height:1.9">التطبيق محتاج JavaScript عشان يشتغل. فعّله من إعدادات المتصفح وجرّب تاني.</p></noscript>
 <script>
+  /* مفتاح التطبيق الجاهز: التطبيق بيشتغل من غير أي إعداد.
+     ملاحظة: الصفحة دي عامة، فأي حد يفتحها يقدر يشوف المفتاح — عشان كده الطلبات كلها
+     بتتقاسم نفس الحصة، والتطبيق بيقول للمستخدم بوضوح لما الحصة تخلص.
+     لو حبيت تغيّره: بدّل القيمة اللي تحت بس، أو حط مفتاحك من شاشة الإعدادات جوه التطبيق. */
+  const API_KEY = "__KEY__";
+  window.API_KEY = API_KEY;
+</script>
+<script>
 /* Versionless boot shell: index.html never carries a build string.
    It reads build.json with no-store and loads the assets at that exact version,
    so a page cached by GitHub Pages (or an installed PWA) can never pin old JS. */
