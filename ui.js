@@ -1121,6 +1121,13 @@
 
     showView('chat');
     ensureGreeting();
+    if (!getKey()) {
+      S.notice = {
+        kind: 'nokey', title: 'محتاج مفتاح مرة واحدة بس',
+        body: 'التطبيق محتاج مفتاح Google AI Studio عشان يرد. حطه من الإعدادات مرة واحدة، وهيتحفظ على الجهاز ده ويفضل شغال.',
+        actions: [{ label: 'حط المفتاح', act: 'settings' }, { label: 'هات مفتاح', kind: 'link', href: A.PROVIDERS.gemini.keyUrl }]
+      };
+    }
     renderMessages();
     scrollBottom();
     if (getKey()) checkKey(true);
