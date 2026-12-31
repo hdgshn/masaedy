@@ -1088,6 +1088,9 @@
     function grab(re) { var m = re.exec(t); if (m) hit.push(m[0]); return m; }
     var m;
     if ((m = grab(/بعد\s*(?:نص|نصف)\s*ساعة/))) at = now + 30 * 60000;
+    else if ((m = grab(/بعد\s*دقيقتين/))) at = now + 2 * 60000;
+    else if ((m = grab(/بعد\s*(?:دقيقة|دقيقه)(?!\s*\d)/))) at = now + 60000;
+    else if ((m = grab(/بعد\s*ساعتين/))) at = now + 120 * 60000;
     else if ((m = grab(/بعد\s*(\d+)\s*(?:دقيقة|دقايق|دقيقتين|دقائق)/))) at = now + (+m[1]) * 60000;
     else if ((m = grab(/بعد\s*(\d+)\s*(?:ساعة|ساعات|ساعتين)/))) at = now + (+m[1]) * 3600000;
     else if ((m = grab(/بعد\s*ساعة/))) at = now + 3600000;
