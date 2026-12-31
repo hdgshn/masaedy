@@ -9,6 +9,18 @@ var AI = (window.AI = window.AI || {});
             'ونظّم الإجابة بعناوين أو نقاط أو أمثلة لما يفيد. لو المستخدم بعت صورة، بص عليها وقول اللي فيها. ' +
             'لو مش متأكد من حاجة قول إنك مش متأكد بدل ما تخترع.';
 
+  /* الساعة الحقيقية: الموديل مالوش ساعة — بنحط التاريخ والوقت بتوقيت القاهرة في كل طلب. */
+  A.nowLine = function () {
+    try {
+      var now = new Date(), tz = 'Africa/Cairo';
+      var wd = new Intl.DateTimeFormat('ar-EG', { timeZone: tz, weekday: 'long' }).format(now);
+      var dt = new Intl.DateTimeFormat('ar-EG', { timeZone: tz, day: 'numeric', month: 'long', year: 'numeric' }).format(now);
+      var tm = new Intl.DateTimeFormat('ar-EG', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true }).format(now);
+      return 'النهاردة ' + wd + ' ' + dt + '، الساعة ' + tm + ' بتوقيت القاهرة. استخدم التاريخ والوقت دول في أي رد محتاجهم، ومتخترعش تاريخ تاني. ' +
+             'ومعلومة مهمة: معرفتك بتتوقف عند وقت معين ومش بتقدر تفتح النت، فلو حد سألك عن حاجة حديثة أو حاجة مش متأكد منها، قول إنك مش عارف أو إنك مش متأكد بدل ما تخترع تاريخ أو سعر أو اسم أو حادثة.';
+    } catch (e) { return ''; }
+  };
+
   /* ذاكرة الجهاز: اسم المستخدم وحاجات طلب إننا نفتكرها — بتتحقن في تعليمات النظام. */
   A.memory = function () {
     try {
@@ -258,7 +270,7 @@ var AI = (window.AI = window.AI || {});
     };
     if (!opts || opts.system !== false) {
       var mem = A.memory();
-      body.systemInstruction = { parts: [{ text: SYS + (mem ? '\n\n' + mem : '') }] };
+      body.systemInstruction = { parts: [{ text: (A.nowLine() ? A.nowLine() + '\n\n' : '') + SYS + (mem ? '\n\n' + mem : '') }] };
     }
     return body;
   }
@@ -282,7 +294,7 @@ var AI = (window.AI = window.AI || {});
   /* One-line switch: when index.html sets ENDPOINT, the same OpenAI-style messages body
      goes to that URL and the streamed reply is consumed here. Nothing else changes. */
   async function proxyChatStream(o) {
-    var msgs = [{ role: 'system', content: SYS + (A.memory() ? '\n\n' + A.memory() : '') }];
+    var msgs = [{ role: 'system', content: (A.nowLine() ? A.nowLine() + '\n\n' : '') + SYS + (A.memory() ? '\n\n' + A.memory() : '') }];
     o.history.forEach(function (m) {
       if (m.role !== 'user' && m.role !== 'assistant') return;
       if (m.role === 'user') {
@@ -462,7 +474,7 @@ var AI = (window.AI = window.AI || {});
 
   async function openaiChatStream(o) {
     var base = A.PROVIDERS.exp.base;
-    var msgs = [{ role: 'system', content: SYS + (A.memory() ? '\n\n' + A.memory() : '') }];
+    var msgs = [{ role: 'system', content: (A.nowLine() ? A.nowLine() + '\n\n' : '') + SYS + (A.memory() ? '\n\n' + A.memory() : '') }];
     o.history.forEach(function (m) {
       if (m.role !== 'user' && m.role !== 'assistant') return;
       if (m.role === 'user') {
