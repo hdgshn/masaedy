@@ -23,7 +23,7 @@
   function getKey() { return A.getKey(S.provider) || (S.provider === 'gemini' ? inlineKey() : ''); }
 
   function defaultModel(p) {
-    return p === 'gemini' ? 'gemini-3.8-flash' : 'claude-sonnet-5.5';
+    return p === 'gemini' ? 'gemini-3.5-flash' : 'claude-sonnet-5.5';
   }
 
   function modelList() {
@@ -58,7 +58,7 @@
     var gm = A.lsGet(A.K.gmodels);
     if (gm) { try { var o = JSON.parse(gm); if (o && Array.isArray(o.ids)) S.gmodels = o.ids; } catch (e) {} }
     if (S.provider === 'gemini' && A.isUnstable(S.model)) {
-      S.model = 'gemini-3.8-flash';
+      S.model = 'gemini-3.5-flash';
       A.lsSet(A.K.model(S.provider), S.model);
     }
     S.voice = A.lsGet('ai.voice') || 'Kore';
