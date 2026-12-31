@@ -9,6 +9,17 @@ var AI = (window.AI = window.AI || {});
             'ونظّم الإجابة بعناوين أو نقاط أو أمثلة لما يفيد. لو المستخدم بعت صورة، بص عليها وقول اللي فيها. ' +
             'لو مش متأكد من حاجة قول إنك مش متأكد بدل ما تخترع.';
 
+  /* ذاكرة الجهاز: اسم المستخدم وحاجات طلب إننا نفتكرها — بتتحقن في تعليمات النظام. */
+  A.memory = function () {
+    try {
+      var o = JSON.parse(localStorage.getItem('ai.mem') || '{}') || {};
+      var out = [];
+      if (o.name) out.push('اسم المستخدم ' + o.name + '، ناديه باسمه في الكلام.');
+      if (o.notes) out.push('حاجات طلب إنك تفتكرها عنه: ' + o.notes);
+      return out.join('\n');
+    } catch (e) { return ''; }
+  };
+
   A.PROVIDERS = {
     gemini: {
       id: 'gemini',
@@ -245,7 +256,10 @@ var AI = (window.AI = window.AI || {});
         thinkingConfig: { thinkingBudget: 0 }
       }
     };
-    if (!opts || opts.system !== false) body.systemInstruction = { parts: [{ text: SYS }] };
+    if (!opts || opts.system !== false) {
+      var mem = A.memory();
+      body.systemInstruction = { parts: [{ text: SYS + (mem ? '\n\n' + mem : '') }] };
+    }
     return body;
   }
 
@@ -268,7 +282,7 @@ var AI = (window.AI = window.AI || {});
   /* One-line switch: when index.html sets ENDPOINT, the same OpenAI-style messages body
      goes to that URL and the streamed reply is consumed here. Nothing else changes. */
   async function proxyChatStream(o) {
-    var msgs = [{ role: 'system', content: SYS }];
+    var msgs = [{ role: 'system', content: SYS + (A.memory() ? '\n\n' + A.memory() : '') }];
     o.history.forEach(function (m) {
       if (m.role !== 'user' && m.role !== 'assistant') return;
       if (m.role === 'user') {
@@ -448,7 +462,7 @@ var AI = (window.AI = window.AI || {});
 
   async function openaiChatStream(o) {
     var base = A.PROVIDERS.exp.base;
-    var msgs = [{ role: 'system', content: SYS }];
+    var msgs = [{ role: 'system', content: SYS + (A.memory() ? '\n\n' + A.memory() : '') }];
     o.history.forEach(function (m) {
       if (m.role !== 'user' && m.role !== 'assistant') return;
       if (m.role === 'user') {
