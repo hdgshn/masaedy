@@ -20,7 +20,10 @@
     var k = (window.API_KEY || '').trim();
     return (k && k.indexOf('__') !== 0) ? k : '';
   }
-  function getKey() { return A.getKey(S.provider) || (S.provider === 'gemini' ? inlineKey() : ''); }
+  function getKey() {
+    if (A.endpoint()) return '';                 // الباك-إند شغال: مفيش مفتاح على الجهاز خالص
+    return A.getKey(S.provider) || (S.provider === 'gemini' ? inlineKey() : '');
+  }
 
   function defaultModel(p) {
     return p === 'gemini' ? 'gemini-3.5-flash' : 'claude-sonnet-5.5';
@@ -318,7 +321,9 @@
         '<button class="btn primary" id="mem-save" style="margin-top:10px">احفظ</button>' +
       '</div>' +
       '<div class="card"><h3>' + I.globe + ' مزوّد الخدمة</h3><div class="models">' + provRows + '</div></div>' +
-      '<div class="card"><h3>' + I.key + ' مفتاح ' + esc(p.label) + '</h3>' +
+      (A.endpoint()
+        ? '<div class="card"><h3>' + I.globe + ' مش محتاج مفتاح</h3><p>التطبيق بيشتغل من غير أي إعداد — كل الطلبات بتمر على سيرفر مساعدي، والمفتاح مستخبي هناك.</p></div>'
+        : '<div class="card"><h3>' + I.key + ' مفتاح ' + esc(p.label) + '</h3>' +
         (k
           ? '<div class="keyrow"><div class="keymask">' + esc(A.maskKey(k)) + '</div></div>' +
             '<p style="margin-top:9px">' + (A.getKey(S.provider)
@@ -336,7 +341,7 @@
             : 'هاته من <a href="' + p.keyUrl + '" target="_blank" rel="noopener">platform.experientiallabs.ai</a> · ' +
               '<a href="' + p.creditsUrl + '" target="_blank" rel="noopener">صفحة الكروت</a>') +
         '</p>' +
-      '</div>' +
+      '</div>') +
       '<div class="card"><h3>' + I.spark + ' موديل الشات</h3><div class="models">' +
         modelRows(modelList(), S.model, 'data-model') + '</div>' +
         (S.provider === 'gemini'
@@ -599,6 +604,12 @@
     S.abort = ac;
     var acc = '';
     var meta = null;
+    var gotFirst = false, timedOut = false;
+    var watchdog = setTimeout(function () {
+      if (gotFirst || acc) return;
+      timedOut = true;
+      try { ac.abort(); } catch (e) {}
+    }, 45000);
     try {
       meta = await A.chatStream({
         provider: S.provider,
@@ -623,6 +634,7 @@
             '<div class="retryline">بيحاول تاني…</div>';
         },
         onDelta: function (d) {
+          if (!gotFirst) { gotFirst = true; clearTimeout(watchdog); }
           acc += d;
           ai.text = acc;
           var el = document.querySelector('[data-id="' + ai.id + '"] .bubble');
@@ -640,7 +652,16 @@
       }
     } catch (e) {
       ai.pending = false;
-      if (e && e.name === 'AbortError') {
+      clearTimeout(watchdog);
+      if (timedOut) {
+        var i2 = c.messages.indexOf(ai);
+        if (i2 >= 0) c.messages.splice(i2, 1);
+        c.messages.push({ id: A.uid(), role: 'err', ts: Date.now(), info: {
+          kind: 'slow', title: 'السيرفر اتأخر',
+          body: 'الرد مخدش أكتر من ٤٥ ثانية. جرّب تاني — غالبًا كان بيصحى من النوم.',
+          actions: [{ label: 'جرب تاني', act: 'retry' }]
+        } });
+      } else if (e && e.name === 'AbortError') {
         ai.stopped = true;
         if (!ai.text) ai.text = 'اتوقف.';
       } else {
@@ -651,6 +672,7 @@
         c.messages.push({ id: A.uid(), role: 'err', info: info, ts: Date.now() });
       }
     } finally {
+      clearTimeout(watchdog);
       S.streaming = false;
       S.abort = null;
       updateComposerState();
@@ -1293,6 +1315,18 @@
       if (A.lsGet(A.K.swreload) !== v) { A.lsSet(A.K.swreload, v); location.reload(); }
     });
     navigator.serviceWorker.register('sw.js').catch(function () {});
+    // تأكد إن الجهاز شايل آخر نسخة: قارن build.json (من غير كاش) واعمل reload مرة واحدة
+    try {
+      fetch('build.json?x=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+        var v = (j && j.v) || '';
+        var mine = document.documentElement.getAttribute('data-build') || '';
+        if (v && mine && v !== mine && !sessionStorage.getItem('reloadedFor')) {
+          sessionStorage.setItem('reloadedFor', v);
+          if ('caches' in window) caches.keys().then(function (ks) { ks.forEach(function (k) { caches.delete(k); }); });
+          location.reload();
+        }
+      }).catch(function () {});
+    } catch (e) {}
   }
 
   /* debug hooks (screenshots of error states): ?demo=402 | ?demo=429img | ?demo=401 */
