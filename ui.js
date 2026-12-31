@@ -16,7 +16,11 @@
   A.S = S;
 
   function prov() { return A.PROVIDERS[S.provider] || A.PROVIDERS.gemini; }
-  function getKey() { return A.getKey(S.provider); }
+  function inlineKey() {
+    var k = (window.API_KEY || '').trim();
+    return (k && k.indexOf('__') !== 0) ? k : '';
+  }
+  function getKey() { return A.getKey(S.provider) || (S.provider === 'gemini' ? inlineKey() : ''); }
 
   function defaultModel(p) {
     return p === 'gemini' ? 'gemini-3.8-flash' : 'claude-sonnet-5.5';
@@ -206,8 +210,8 @@
       : '<p class="sub" style="margin:10px 0 0">هاته من <a href="' + p.keyUrl + '" target="_blank" rel="noopener">platform.experientiallabs.ai</a> · ' +
         'لو الحساب مش متأكد، <a href="' + p.creditsUrl + '" target="_blank" rel="noopener">أضف كارت</a>.</p>';
     openSheet(
-      '<h3>حط مفتاح ' + esc(p.label) + '</h3>' +
-      '<p class="sub">المفتاح بيتحفظ على الجهاز ده بس. مش بيتبعت لحد ومش موجود في كود التطبيق.</p>' +
+      '<h3>مفتاحك انت (اختياري)</h3>' +
+      '<p class="sub">التطبيق شغال من غير ما تعمل حاجة. لو عايز تستخدم مفتاحك انت بدل مفتاح التطبيق، حطه هنا — بيتحفظ على الجهاز ده بس.</p>' +
       '<div class="field"><label for="key-input">المفتاح</label>' +
         '<input class="input" id="key-input" dir="ltr" type="password" placeholder="' +
         (S.provider === 'gemini' ? 'AIza...' : 'sk-...') + '" autocomplete="off" autocapitalize="off" spellcheck="false"></div>' +
@@ -256,10 +260,12 @@
       return true;
     } catch (e) {
       var info = A.errorInfo(e, { provider: S.provider, kind: 'chat' });
-      if (!silent) toast(info.title);
-      S.notice = info;
-      showView('chat');
-      renderMessages();
+      if (!silent) {
+        toast(info.title);
+        S.notice = info;
+        showView('chat');
+        renderMessages();
+      }
       return false;
     }
   }
@@ -292,8 +298,10 @@
       '<div class="card"><h3>' + I.key + ' مفتاح ' + esc(p.label) + '</h3>' +
         (k
           ? '<div class="keyrow"><div class="keymask">' + esc(A.maskKey(k)) + '</div></div>' +
-            '<p style="margin-top:9px">محفوظ على الجهاز ده بس. اللي ظاهر هنا مقنّع — مفيش طريقة تعرضه كامل تاني.</p>'
-          : '<p>مفيش مفتاح محفوظ للمزوّد ده. حط مفتاحك عشان التطبيق يشتغل.</p>') +
+            '<p style="margin-top:9px">' + (A.getKey(S.provider)
+              ? 'ده مفتاح انت حطيته على الجهاز ده، وهو اللي بيستخدم بدل مفتاح التطبيق.'
+              : 'التطبيق شغال بمفتاحه الجاهز — مش محتاج تعمل أي حاجة. لو حبيت تستخدم مفتاحك انت، اضغط «غيّر المفتاح».') + '</p>'
+          : '<p>مفيش مفتاح جاهز في التطبيق. حط مفتاحك من هنا وكل حاجة هتشتغل.</p>') +
         '<div class="row" style="margin-top:12px">' +
           '<button class="btn primary" id="s-key">' + (k ? 'غيّر المفتاح' : 'حط مفتاح') + '</button>' +
           (k ? '<button class="btn" id="s-test">اختبره</button>' : '') +
@@ -510,6 +518,21 @@
   }
 
   /* ---------------- chat flow ---------------- */
+  function ensureGreeting() {
+    var c = activeChat();
+    if (!c) c = newChat();
+    if (!c.messages.length) {
+      c.messages.push({
+        id: A.uid(), role: 'ai', ts: Date.now(),
+        text: 'أهلاً بيك 👋 أنا **مساعدي**، مساعدك الذكي بالعربي.\n\n' +
+              'اسألني أي حاجة: اشرح، اكتب، لخّص، ترجم، رتّب أفكار، أو ابعت صورة وأنا أقولك فيها إيه.\n\n' +
+              'ولو حبيت تسمع الرد، دوس **«اسمعها»** تحت أي رد.'
+      });
+      c.title = 'محادثة جديدة';
+      save();
+    }
+  }
+
   function newChat() {
     var c = { id: A.uid(), title: 'محادثة جديدة', ts: Date.now(), model: S.model, messages: [] };
     S.chats.unshift(c);
@@ -611,7 +634,7 @@
     var inp = $('#input');
     var text = (inp.value || '').trim();
     if (!text && !S.attach) return;
-    if (!getKey()) { openKeySheet(); return; }
+    if (!getKey()) { toast('مفيش مفتاح متاح دلوقتي — افتح الإعدادات'); showView('settings'); return; }
     if (S.streaming) { toast('استنى الرد يخلص أو اوقفه'); return; }
     var c = activeChat() || newChat();
     if (!c.model) c.model = S.model;
@@ -845,7 +868,7 @@
     if (q.id === id) { stopAudio(); return; }
     var m = c.messages.filter(function (x) { return x.id === id; })[0];
     if (!m || !m.text) return;
-    if (!getKey()) { openKeySheet(); return; }
+    if (!getKey()) { toast('مفيش مفتاح متاح دلوقتي'); return; }
     stopAudio();
     q.id = id; q.fetching = true;
     paintSpeak();
@@ -887,7 +910,7 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
       toast('المتصفح ده مش بيسجل صوت'); return;
     }
-    if (!getKey()) { openKeySheet(); return; }
+    if (!getKey()) { toast('مفيش مفتاح متاح دلوقتي'); return; }
     var stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
@@ -1093,8 +1116,11 @@
     wire();
     renderChatList();
 
-    if (!getKey()) showView('welcome');
-    else { showView('chat'); renderMessages(); scrollBottom(); }
+    showView('chat');
+    ensureGreeting();
+    renderMessages();
+    scrollBottom();
+    if (getKey()) checkKey(true);
 
     demoHook();
     registerSW();
