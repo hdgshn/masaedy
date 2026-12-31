@@ -1,5 +1,5 @@
 /* مساعدي — service worker: cache-first for versioned assets, network-first for the shell */
-var CACHE = 'masaedy-shell-v1';
+var CACHE = 'masaedy-shell-v2';
 var SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', function (e) {
