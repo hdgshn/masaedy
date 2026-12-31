@@ -106,6 +106,7 @@
         '<button class="icon-btn accent" id="btn-newtop" aria-label="محادثة جديدة">' + I.plus + '</button>' +
         '<div class="titles"><div class="t1" id="hdr-title">مساعدي</div>' +
           '<div class="t2" id="hdr-sub">مساعدك الذكي</div></div>' +
+        '<button class="icon-btn" id="btn-rem" aria-label="فكّرني">' + I.bell + '</button>' +
         '<button class="icon-btn" id="btn-gear" aria-label="الإعدادات">' + I.gear + '</button>' +
       '</header>' +
       '<main>' +
@@ -1053,6 +1054,151 @@
     });
   }
 
+
+  /* ---------------- reminders (فكّرني) ---------------- */
+  var REM_K = 'ai.rems';
+  var AR = { '٠':'0','١':'1','٢':'2','٣':'3','٤':'4','٥':'5','٦':'6','٧':'7','٨':'8','٩':'9','۰':'0','۱':'1','۲':'2','۳':'3','۴':'4','۵':'5','۶':'6','۷':'7','۸':'8','۹':'9' };
+
+  function normDigits(x) { return String(x || '').replace(/[٠-٩۰-۹]/g, function (c) { return AR[c] || c; }); }
+
+  function loadRems() {
+    try { var a = JSON.parse(A.lsGet(REM_K) || '[]'); S.rems = Array.isArray(a) ? a : []; } catch (e) { S.rems = []; }
+  }
+  function saveRems() { A.lsSet(REM_K, JSON.stringify(S.rems || [])); }
+
+  function sameDay(a, b) {
+    return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+  }
+
+  function fmtWhen(ts) {
+    var d = new Date(ts), now = new Date();
+    var tom = new Date(now.getTime() + 86400000);
+    var day = sameDay(d, now) ? 'النهاردة' : (sameDay(d, tom) ? 'بكرة' : d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'long' }));
+    var h = d.getHours(), m = d.getMinutes();
+    var ap = h < 12 ? 'ص' : 'م';
+    var h12 = h % 12 || 12;
+    return day + ' ' + h12 + ':' + ('0' + m).slice(-2) + ' ' + ap;
+  }
+
+  /* يفهم: «ذكرني الساعة 5 عندي كورة» / «فكرني بعد نص ساعة أذاكر» / «بكرة الصبح الساعة 9 محاضرة» */
+  function parseReminder(raw) {
+    var t = normDigits(raw).replace(/\s+/g, ' ').trim();
+    if (!t) return null;
+    var now = Date.now(), at = 0, hit = [];
+    function grab(re) { var m = re.exec(t); if (m) hit.push(m[0]); return m; }
+    var m;
+    if ((m = grab(/بعد\s*(?:نص|نصف)\s*ساعة/))) at = now + 30 * 60000;
+    else if ((m = grab(/بعد\s*(\d+)\s*(?:دقيقة|دقايق|دقيقتين|دقائق)/))) at = now + (+m[1]) * 60000;
+    else if ((m = grab(/بعد\s*(\d+)\s*(?:ساعة|ساعات|ساعتين)/))) at = now + (+m[1]) * 3600000;
+    else if ((m = grab(/بعد\s*ساعة/))) at = now + 3600000;
+    if (!at) {
+      var tomorrow = /بكرة|بكره|غدا|غداً/.test(t);
+      var hm = /الساعة\s*(\d{1,2})(?::(\d{2}))?/.exec(t) || /(?:^|\s)(\d{1,2}):(\d{2})(?:\s|$)/.exec(t);
+      var hour = null, min = 0;
+      if (hm) { hour = +hm[1]; min = hm[2] ? +hm[2] : 0; hit.push(hm[0].trim()); }
+      else {
+        var sole = /(?:^|\s)(\d{1,2})(?:\s|$)/.exec(t);
+        if (sole) { hour = +sole[1]; hit.push(sole[1]); }
+      }
+      if (hour === null || hour > 23 || min > 59) return null;
+      var pm = /بالليل|بعد الضهر|بعد الظهر|العصر|المغرب|بالعشي|مسا|مساء/.test(t);
+      var am = /الصبح|صباح|الفجر/.test(t);
+      if (pm && hour < 12) hour += 12;
+      else if (am && hour === 12) hour = 0;
+      else if (!pm && !am && hour <= 7) hour += 12;
+      var d = new Date(); d.setSeconds(0, 0); d.setHours(hour, min, 0, 0);
+      if (tomorrow) d.setDate(d.getDate() + 1);
+      else if (d.getTime() <= now) d.setDate(d.getDate() + 1);
+      at = d.getTime();
+    }
+    var body = t;
+    hit.forEach(function (h) { body = body.split(h).join(' '); });
+    body = body.replace(/^\s*(?:فكرني|فكّرني|ذكرني|ذكرّني|افتكرني|نبهني)\s*/,'')
+               .replace(/(?:بكرة|بكره|النهاردة|بالليل|الصبح|بعد الضهر|بعد الظهر|النهارده)/g,' ')
+               .replace(/\s+/g, ' ').trim();
+    if (!body) body = 'فكّرني بحاجة';
+    var action = null;
+    if (/^(?:اتصل|كلم)\s/.test(body) || /^(?:اتصل|كلم)$/.test(body)) action = 'call';
+    else if (/^(?:ابعت|راسل)\s/.test(body)) action = 'wa';
+    return { at: at, body: body, action: action, raw: t };
+  }
+
+  function canNotify() { return ('Notification' in window); }
+
+  function askNotify() {
+    if (!canNotify() || Notification.permission !== 'default') return;
+    try { Notification.requestPermission(); } catch (e) {}
+  }
+
+  function fireRem(r) {
+    r.fired = true;
+    var opts = { body: r.body, icon: 'icon-192.png', badge: 'icon-192.png', tag: r.id, dir: 'rtl', lang: 'ar' };
+    var viaSW = false;
+    if (canNotify() && Notification.permission === 'granted' && navigator.serviceWorker) {
+      navigator.serviceWorker.ready.then(function (reg) {
+        try { reg.showNotification('مساعدي — فكّرني', opts); } catch (e) {}
+      }).catch(function () {});
+      viaSW = true;
+    } else if (canNotify() && Notification.permission === 'granted') {
+      try { new Notification('مساعدي — فكّرني', opts); viaSW = true; } catch (e) {}
+    }
+    toast('⏰ ' + r.body);
+    if (r.action === 'call' || r.action === 'wa') S.notice = null;
+    renderMessages();
+  }
+
+  function tickRems() {
+    var now = Date.now(), changed = false;
+    (S.rems || []).forEach(function (r) { if (!r.fired && r.at <= now + 400) { fireRem(r); changed = true; } });
+    if (changed) { saveRems(); if ($('#sheet') && $('#sheet').classList.contains('on')) remSheet(); }
+  }
+
+  function remRow(r) {
+    return '<div class="rem-row" data-rem="' + r.id + '">' +
+      '<div class="rem-main"><b>' + esc(r.body) + '</b><span>' + fmtWhen(r.at) + (r.fired ? ' · فات' : '') + '</span></div>' +
+      (r.action === 'call' ? '<a class="btn small" href="tel:">اتصل</a>' : '') +
+      (r.action === 'wa' ? '<a class="btn small" href="https://wa.me/?text=' + encodeURIComponent(r.body) + '" target="_blank" rel="noopener">واتساب</a>' : '') +
+      '<button class="icon-btn" data-rem-del="' + r.id + '" aria-label="امسح">' + I.close + '</button>' +
+    '</div>';
+  }
+
+  function remSheet() {
+    var list = (S.rems || []).slice().sort(function (a, b) { return a.at - b.at; });
+    var soon = list.filter(function (r) { return !r.fired; });
+    openSheet('<h3>' + I.bell + ' فكّرني</h3>' +
+      '<p class="sub">اكتب بالعادي: «ذكرني الساعة 5 عندي كورة» أو «فكرني بعد نص ساعة أذاكر».</p>' +
+      '<div class="rem-input"><input id="rem-text" placeholder="اكتب التذكير…"><button class="btn primary" id="rem-add">احفظ</button></div>' +
+      '<div class="rem-prev" id="rem-prev"></div>' +
+      (soon.length ? '<div class="rem-list">' + soon.map(remRow).join('') + '</div>' : '<p class="sub" style="margin-top:14px">مفيش تذكيرات جاية.</p>') +
+      '<p class="note">التنبيه بيوصلك وانت فاتح التطبيق أو في الخلفية. لو قفلته خالص، التنبيه محتاج سيرفر — ده اللي بنشتغل عليه دلوقتي.</p>');
+    var inp = $('#rem-text'), prev = $('#rem-prev');
+    function paint() {
+      var r = parseReminder(inp.value);
+      prev.innerHTML = !inp.value.trim() ? '' : (r ? '⏰ ' + fmtWhen(r.at) + ' — ' + esc(r.body) : 'مش فاهم الوقت. جرّب: «الساعة 5» أو «بكرة الصبح 9» أو «بعد نص ساعة».');
+    }
+    inp.addEventListener('input', paint);
+    inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); add(); } });
+    function add() {
+      var r = parseReminder(inp.value);
+      if (!r) { toast('مش فاهم الوقت — جرّب «الساعة 5» أو «بعد نص ساعة»'); return; }
+      r.id = A.uid();
+      r.fired = false;
+      S.rems.push(r);
+      saveRems(); askNotify(); remSheet();
+      toast('هفكّرك ' + fmtWhen(r.at));
+      tickRems();
+    }
+    $('#rem-add').addEventListener('click', add);
+    $$('#sheet-body [data-rem-del]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var id = b.getAttribute('data-rem-del');
+        S.rems = S.rems.filter(function (r) { return r.id !== id; });
+        saveRems(); remSheet(); toast('اتمسح');
+      });
+    });
+    setTimeout(function () { inp.focus(); }, 80);
+  }
+
   /* ---------------- wiring ---------------- */
   function wire() {
     $('#btn-menu').addEventListener('click', openDrawer);
@@ -1060,6 +1206,7 @@
     $('#drawer-close').addEventListener('click', closeDrawer);
     $('#scrim').addEventListener('click', function () { closeDrawer(); closeSheet(); });
     $('#btn-new').addEventListener('click', function () { closeDrawer(); showView('chat'); newChat(); });
+    $('#btn-rem').addEventListener('click', remSheet);
     $('#btn-gear').addEventListener('click', function () { showView('settings'); });
     $('#drawer-gear').addEventListener('click', function () { closeDrawer(); showView('settings'); });
 
@@ -1172,6 +1319,9 @@
     scrollBottom();
     if (getKey()) checkKey(true);
 
+    loadRems();
+    setTimeout(tickRems, 1200);
+    setInterval(tickRems, 15000);
     demoHook();
     registerSW();
     document.addEventListener('visibilitychange', function () { if (!document.hidden) setHeader(); });
