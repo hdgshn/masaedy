@@ -6,11 +6,11 @@
 
   var S = {
     chats: [], active: null,
-    provider: 'gemini', model: '', emodel: '',
+    provider: 'gemini', model: '',
     gmodels: null,
     streaming: false, abort: null,
     attach: null, notice: null,
-    editing: false, editImg: null, editResult: null, editErr: null, editPrompt: '',
+    recording: false, transcribing: false, voice: 'Kore',
     view: 'chat', build: 'dev'
   };
   A.S = S;
@@ -21,15 +21,12 @@
   function defaultModel(p) {
     return p === 'gemini' ? 'gemini-3.8-flash' : 'claude-sonnet-5.5';
   }
-  function defaultImageModel(p) {
-    return (A.PROVIDERS[p] || A.PROVIDERS.gemini).image[0].id;
-  }
 
   function modelList() {
     if (S.provider === 'gemini' && S.gmodels && S.gmodels.length) {
       var known = {};
       A.PROVIDERS.gemini.chat.forEach(function (m) { known[m.id] = m; });
-      var list = S.gmodels.map(function (id) {
+      var list = S.gmodels.filter(function (id) { return !A.isUnstable(id); }).map(function (id) {
         var k = known[id];
         return k ? k : { id: id, name: id, desc: 'متاح على حسابك' };
       });
@@ -41,7 +38,6 @@
     return prov().chat;
   }
 
-  function imageModelList() { return prov().image; }
 
   function activeChat() {
     for (var i = 0; i < S.chats.length; i++) if (S.chats[i].id === S.active) return S.chats[i];
@@ -55,9 +51,13 @@
     S.active = A.lsGet(A.K.active) || null;
     S.provider = A.provider();
     S.model = A.lsGet(A.K.model(S.provider)) || defaultModel(S.provider);
-    S.emodel = A.lsGet(A.K.emodel) || defaultImageModel(S.provider);
     var gm = A.lsGet(A.K.gmodels);
     if (gm) { try { var o = JSON.parse(gm); if (o && Array.isArray(o.ids)) S.gmodels = o.ids; } catch (e) {} }
+    if (S.provider === 'gemini' && A.isUnstable(S.model)) {
+      S.model = 'gemini-3.8-flash';
+      A.lsSet(A.K.model(S.provider), S.model);
+    }
+    S.voice = A.lsGet('ai.voice') || 'Kore';
     S.build = A.lsGet(A.K.build) || document.documentElement.getAttribute('data-build') || 'dev';
     if (S.active && !activeChat()) S.active = S.chats.length ? S.chats[0].id : null;
     if (!S.active && S.chats.length) S.active = S.chats[0].id;
@@ -80,7 +80,6 @@
     if (!A.lsSet(A.K.chats, json)) toast('مش قادر أحفظ المحادثة على الجهاز');
     if (S.active) A.lsSet(A.K.active, S.active);
     A.lsSet(A.K.model(S.provider), S.model);
-    A.lsSet(A.K.emodel, S.emodel);
     A.lsSet(A.K.provider, S.provider);
   }
 
@@ -100,9 +99,8 @@
     return '' +
       '<header class="topbar">' +
         '<button class="icon-btn" id="btn-menu" aria-label="المحادثات">' + I.menu + '</button>' +
-        '<div class="titles"><div class="t1" id="hdr-title">حياة</div>' +
+        '<div class="titles"><div class="t1" id="hdr-title">مساعدي</div>' +
           '<div class="t2" id="hdr-sub">مساعدك الذكي</div></div>' +
-        '<button class="icon-btn" id="btn-photo" aria-label="تعديل صورة">' + I.photo + '</button>' +
         '<button class="icon-btn" id="btn-gear" aria-label="الإعدادات">' + I.gear + '</button>' +
       '</header>' +
       '<main>' +
@@ -113,8 +111,13 @@
               '<img id="attach-img" alt=""><div class="ap-txt"><b>صورة مرفقة</b><span id="attach-size"></span></div>' +
               '<button class="icon-btn" id="attach-del" type="button" aria-label="شيل الصورة">' + I.close + '</button>' +
             '</div>' +
+            '<div class="recbar" id="recbar"><span class="recdot"></span><span id="rectime">0:00</span>' +
+              '<span class="rectxt" id="rectxt">بسجل… اتكلم عادي</span>' +
+              '<button type="button" class="btn small ghost" id="rec-cancel">إلغاء</button>' +
+              '<button type="button" class="btn small primary" id="rec-stop">خلصت</button></div>' +
             '<form class="composer" id="composer" autocomplete="off">' +
               '<button type="button" class="cbtn" id="btn-attach" aria-label="إرفاق صورة">' + I.clip + '</button>' +
+              '<button type="button" class="cbtn" id="btn-mic" aria-label="سجل صوت">' + I.mic + '</button>' +
               '<textarea id="input" rows="1" placeholder="اكتب سؤالك… أو ابعت صورة"></textarea>' +
               '<button type="submit" class="cbtn send" id="btn-send" aria-label="إرسال">' + I.send + '</button>' +
               '<button type="button" class="cbtn stop" id="btn-stop" hidden aria-label="إيقاف">' + I.stop + '</button>' +
@@ -124,15 +127,13 @@
         '</section>' +
         '<section class="view" id="view-welcome"><div class="pane" id="welcome-pane"></div></section>' +
         '<section class="view" id="view-settings"><div class="pane" id="settings-pane"></div></section>' +
-        '<section class="view" id="view-edit"><div class="pane" id="edit-pane"></div></section>' +
       '</main>' +
       '<aside class="drawer" id="drawer">' +
-        '<div class="drawer-head"><div class="brand"><span class="mini">✦</span> حياة · محادثاتي</div>' +
+        '<div class="drawer-head"><div class="brand"><span class="mini">✦</span> محادثاتي</div>' +
           '<button class="icon-btn" id="drawer-close" aria-label="إغلاق">' + I.close + '</button></div>' +
         '<button class="btn primary block" id="btn-new" style="margin-bottom:10px">' + I.plus + ' محادثة جديدة</button>' +
         '<div class="chat-list" id="chat-list"></div>' +
         '<div class="drawer-foot">' +
-          '<button class="btn" id="drawer-photo">' + I.photo + ' تعديل صورة</button>' +
           '<button class="btn" id="drawer-gear">' + I.gear + ' إعدادات</button>' +
         '</div>' +
       '</aside>' +
@@ -141,19 +142,17 @@
       '<div class="toast" id="toast"></div>' +
       '<input type="file" id="file-chat" accept="image/*" hidden>' +
       '<input type="file" id="file-chat-cam" accept="image/*" capture="environment" hidden>' +
-      '<input type="file" id="file-edit" accept="image/*" hidden>' +
-      '<input type="file" id="file-edit-cam" accept="image/*" capture="environment" hidden>';
+      '<input type="file" id="file-chat2" accept="image/*" hidden>';
   }
 
   function showView(name) {
     S.view = name;
-    ['chat', 'welcome', 'settings', 'edit'].forEach(function (v) {
+    ['chat', 'welcome', 'settings'].forEach(function (v) {
       var el = $('#view-' + v);
       if (el) el.classList.toggle('on', v === name);
     });
     if (name === 'chat') setHeader();
     if (name === 'settings') renderSettings();
-    if (name === 'edit') renderEditor();
     if (name === 'welcome') renderWelcome();
   }
   A.showView = showView;
@@ -162,7 +161,6 @@
     var t1 = $('#hdr-title'), t2 = $('#hdr-sub');
     if (!t1) return;
     if (S.view === 'settings') { t1.textContent = 'الإعدادات'; t2.textContent = 'المفتاح والموديلات'; return; }
-    if (S.view === 'edit') { t1.textContent = 'تعديل صورة'; t2.textContent = 'قوله عايز تغيّر إيه'; return; }
     if (S.view === 'welcome') { t1.textContent = 'أهلاً بيك'; t2.textContent = 'خطوة واحدة ونبدأ'; return; }
     var c = activeChat();
     t1.textContent = (c && c.title) ? c.title : 'محادثة جديدة';
@@ -176,7 +174,7 @@
     if (!pane) return;
     var g = A.PROVIDERS.gemini;
     pane.innerHTML = '<div class="pane-inner">' +
-      '<div class="hero"><div class="orb">✦</div><h1>حياة</h1>' +
+      '<div class="hero"><div class="orb">✦</div><h1>مساعدي</h1>' +
         '<p>مساعد ذكي بالعربي: اسأله أي حاجة، ابعتله صورة وهو يشوفها ويجاوبك، وعدّل صورك بكلمة واحدة.</p></div>' +
       '<div class="card"><h3>' + I.key + ' محتاج مفتاح واحد بس — مجاني</h3>' +
         '<ol class="steps">' +
@@ -240,19 +238,16 @@
     try {
       var list = await A.listModels(S.provider, getKey());
       if (S.provider === 'gemini') {
-        var ids = list.map(function (m) { return m.id; });
-        var imgs = ids.filter(function (id) { return /image/i.test(id); });
+        var ids = list.map(function (m) { return m.id; }).filter(function (id) { return !A.isUnstable(id); });
         if (ids.length) {
           S.gmodels = ids;
           A.lsSet(A.K.gmodels, JSON.stringify({ at: Date.now(), ids: ids }));
           if (ids.indexOf(S.model) === -1) {
-            var pref = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'].filter(function (x) {
-              return ids.indexOf(x) >= 0;
-            })[0] || ids[0];
-            S.model = pref;
+            S.model = A.STABLE.filter(function (x) { return ids.indexOf(x) >= 0; })[0]
+              || ids.filter(function (id) { return /flash/i.test(id); })[0]
+              || ids[0];
             save();
           }
-          if (imgs.length && imgs.indexOf(S.emodel) === -1) S.emodel = imgs[0];
         }
       }
       if (!silent) toast('المفتاح شغال ✓');
@@ -317,10 +312,14 @@
           ? '<p style="margin-top:10px;font-size:12px;color:#6f7d95">القايمة دي جايه من حسابك انت على جوجل.</p>'
           : '') +
       '</div>' +
-      '<div class="card"><h3>' + I.photo + ' موديل تعديل الصور</h3><div class="models">' +
-        modelRows(imageModelList(), S.emodel, 'data-emodel') + '</div></div>' +
+      '<div class="card"><h3>' + I.speaker + ' صوتها</h3><div class="models">' +
+        A.VOICES.map(function (v) {
+          return '<button class="model' + (v.id === S.voice ? ' on' : '') + '" type="button" data-voice="' + v.id + '">' +
+            '<span class="dot"></span><span class="mi"><span class="mn">' + esc(v.name) + '</span>' +
+            '<span class="md">' + esc(v.desc) + '</span></span></button>';
+        }).join('') + '</div></div>' +
       '<div class="card"><h3>' + I.check + ' عن التطبيق</h3>' +
-        '<p>حياة — مساعدك الذكي بالعربي. الشات والصور على موديلات جوجل جيميناي (أو Experiential Labs لو اخترته)، ' +
+        '<p>مساعدي — مساعدك الذكي بالعربي. الشات والصور على موديلات جوجل جيميناي (أو Experiential Labs لو اخترته)، ' +
         'والمفتاح والمحادثات كلها على جهازك انت بس.</p>' +
         '<p style="margin-top:8px;color:#6f7d95;font-size:12px">نسخة البناء: ' + esc(S.build) + '</p>' +
       '</div>' +
@@ -347,7 +346,6 @@
         S.provider = b.getAttribute('data-prov');
         A.lsSet(A.K.provider, S.provider);
         S.model = A.lsGet(A.K.model(S.provider)) || defaultModel(S.provider);
-        S.emodel = A.lsGet(A.K.emodel) || defaultImageModel(S.provider);
         var c = activeChat();
         if (c) c.model = S.model;
         S.notice = null;
@@ -364,10 +362,12 @@
         save(); renderSettings(); setHeader();
       });
     });
-    $$('#settings-pane [data-emodel]').forEach(function (b) {
+    $$('#settings-pane [data-voice]').forEach(function (b) {
       b.addEventListener('click', function () {
-        S.emodel = b.getAttribute('data-emodel');
-        save(); renderSettings();
+        S.voice = b.getAttribute('data-voice');
+        A.lsSet('ai.voice', S.voice);
+        renderSettings();
+        toast('الصوت اتغير');
       });
     });
   }
@@ -391,11 +391,13 @@
       b.addEventListener('click', function () {
         var act = b.getAttribute('data-act');
         if (act === 'settings') showView('settings');
-        else if (act === 'emodel') imageModelSheet();
         else if (act === 'retry') {
-          S.notice = null;
-          if (S.view === 'edit') { renderEditor(); runEdit(); return; }
           var c = activeChat();
+          var holder = b.closest('[data-err]');
+          var errId = holder && holder.getAttribute('data-err');
+          if (c && errId) c.messages = c.messages.filter(function (m) { return m.id !== errId; });
+          S.notice = null;
+          save();
           renderMessages();
           if (c && c.messages.length && !S.streaming) runAssistant(c);
         }
@@ -425,10 +427,12 @@
     var body;
     if (isUser) body = esc(m.text || '').replace(/\n/g, '<br>');
     else if (m.pending && !m.text) body = '<span class="typing"><i></i><i></i><i></i></span>';
-    else body = A.md(m.text || '') + (m.pending ? '<span class="cursor-blink"></span>' : '');
+    else body = A.md(m.text || '') + (m.pending ? '<span class="cursor-blink"></span>' : '') +
+      (m.cut ? '<div class="cutnote">الرد ده اتقطع — ابعت «كمّل» أو دوس إعادة.</div>' : '');
     var meta = '<div class="meta"><span>' + esc(A.fmtTime(m.ts)) + '</span>' +
       (m.stopped ? '<span>· اتوقف</span>' : '') +
       ((m.text || '').length ? '<button class="act" type="button" data-copy="' + m.id + '">' + I.copy + ' نسخ</button>' : '') +
+      (!isUser && !m.pending && (m.text || '').length > 2 ? '<button class="act" type="button" data-speak="' + m.id + '">' + I.speaker + ' اسمعها</button>' : '') +
       (!isUser && !m.pending ? '<button class="act" type="button" data-regen="' + m.id + '">' + I.refresh + ' إعادة</button>' : '') +
       '</div>';
     return '<div class="msg ' + (isUser ? 'user' : 'ai') + '" data-id="' + m.id + '">' +
@@ -447,7 +451,7 @@
     var html = c.messages.map(msgHTML).join('');
     if (S.notice) html += noticeHTML(S.notice);
     box.innerHTML = html;
-    bindMsgActions(); bindNotice(); setHeader();
+    bindMsgActions(); bindNotice(); setHeader(); paintSpeak();
   }
 
   function bindChips() {
@@ -468,6 +472,9 @@
         var m = c.messages.filter(function (x) { return x.id === id; })[0];
         if (m) copyText(m.text || '', 'اتنسخ');
       });
+    });
+    $$('#msgs [data-speak]').forEach(function (b) {
+      b.addEventListener('click', function () { speakMessage(b.getAttribute('data-speak')); });
     });
     $$('#msgs [data-regen]').forEach(function (b) {
       b.addEventListener('click', function () { regenerate(b.getAttribute('data-regen')); });
@@ -549,6 +556,7 @@
         signal: ac.signal
       });
       ai.pending = false;
+      if (meta && meta.finish === 'MAX_TOKENS') ai.cut = true;
       if (!acc) {
         ai.text = (meta && meta.finish === 'SAFETY')
           ? 'جوجل رفضت ترد على السؤال ده (سياسة المحتوى). جرّب تعيد صياغته.'
@@ -563,8 +571,8 @@
         var info = A.errorInfo(e, { provider: S.provider, kind: 'chat' });
         var idx = c.messages.indexOf(ai);
         if (idx >= 0 && !ai.text) c.messages.splice(idx, 1);
-        else if (ai.text) ai.stopped = true;
-        S.notice = info;
+        else if (ai.text) { ai.stopped = true; ai.cut = true; }
+        c.messages.push({ id: A.uid(), role: 'err', info: info, ts: Date.now() });
       }
     } finally {
       S.streaming = false;
@@ -728,17 +736,6 @@
     });
   }
 
-  function imageModelSheet() {
-    openSheet('<h3>موديل تعديل الصور</h3><p class="sub">ده الموديل اللي بيعدّل صورتك.</p>' +
-      '<div class="models">' + modelRows(imageModelList(), S.emodel, 'data-emodel') + '</div>');
-    $$('#sheet-body [data-emodel]').forEach(function (b) {
-      b.addEventListener('click', function () {
-        S.emodel = b.getAttribute('data-emodel');
-        save(); closeSheet(); renderEditor(); toast('موديل الصور اتغير');
-      });
-    });
-  }
-
   function attachSheet() {
     openSheet('<h3>ابعت صورة</h3><p class="sub">هتتصغّر تلقائي قبل الإرسال عشان ترفع بسرعة.</p>' +
       '<div class="sheet-actions">' +
@@ -787,214 +784,208 @@
     return { dataUrl: dataUrl, blob: blob, w: tw, h: th };
   }
 
-  /* ---------------- photo editor ---------------- */
-  var QUICK = ['خليها بالليل', 'شيل الشخص ده', 'خليها كرتون', 'غيّر الخلفية لسماء', 'خليها أبيض وأسود', 'حسّن الإضاءة'];
+  /* ---------------- voice out (TTS) ---------------- */
+  var q = { id: null, queue: [], playing: false, audio: null, fetching: false };
 
-  function renderEditor() {
-    var pane = $('#edit-pane');
-    if (!pane) return;
-    setHeader();
-    var img = S.editImg, res = S.editResult;
-    var html = '<div class="pane-inner editor-body">' +
-      '<button class="btn ghost" id="ed-back" style="align-self:flex-start">' + I.back + ' رجوع للشات</button>';
-
-    if (!img) {
-      html += '<div class="card"><h3>' + I.photo + ' عدّل صورة بالذكاء الاصطناعي</h3>' +
-        '<p>اختار صورة من الموبايل أو صوّر واحدة، وبعدين اكتب عايز تغيّر إيه بالظبط.</p></div>' +
-        '<div class="drop">' + I.gallery +
-          '<p>الصورة بتتصغّر تلقائي قبل الرفع عشان ترفع بسرعة</p>' +
-          '<div class="row" style="width:100%">' +
-            '<button class="btn primary" id="ed-cam">' + I.camera + ' صوّر</button>' +
-            '<button class="btn" id="ed-gal">' + I.gallery + ' من الصور</button>' +
-          '</div></div>' +
-        '<div class="card"><h3>' + I.spark + ' أمثلة</h3>' +
-          '<p>' + QUICK.map(function (q) { return '«' + esc(q) + '»'; }).join(' · ') + '</p></div>';
-    } else {
-      html += '<div class="picked"><div class="imgwrap">' +
-          '<img src="' + img.dataUrl + '" alt="الصورة الأصلية">' +
-          '<button class="x" id="ed-x" type="button" aria-label="شيل الصورة">' + I.close + '</button></div>' +
-          '<div class="hint" style="padding:0;text-align:start">' + img.w + '×' + img.h + ' · ' +
-            Math.round(img.blob.size / 1024) + 'KB بعد التصغير</div></div>';
-
-      html += '<div class="prompt-box">' +
-        '<label style="font-size:12.5px;font-weight:700;color:#97a5bd" for="ed-prompt">عايز تغيّر إيه؟</label>' +
-        '<textarea id="ed-prompt" dir="auto" placeholder="مثال: خليها بالليل، شيل الشخص اللي على الشمال، خليها كرتون…">' + esc(S.editPrompt) + '</textarea>' +
-        '<div class="qchips">' + QUICK.map(function (q) {
-          return '<button class="qchip" type="button" data-q="' + esc(q) + '">' + esc(q) + '</button>';
-        }).join('') + '</div>' +
-        '<button class="chip" id="ed-model" type="button" style="align-self:flex-start">' +
-          I.spark + ' الموديل: ' + esc((imageModelList().filter(function (m) { return m.id === S.emodel; })[0] || {}).name || S.emodel) +
-        '</button>' +
-        '<button class="btn primary block" id="ed-run"' + (S.editing ? ' disabled' : '') + '>' +
-          (S.editing ? 'بعدّل الصورة…' : I.spark + ' عدّل الصورة') + '</button>' +
-      '</div>';
-
-      html += '<div class="progress" id="ed-progress"' + (S.editing ? '' : ' hidden') + '>' +
-        '<div class="ptxt"><span id="ed-ptxt">بجهّز الصورة…</span><span id="ed-pct">0%</span></div>' +
-        '<div class="track"><div class="fill" id="ed-fill"></div></div></div>';
-
-      if (S.editErr) html += noticeHTML(S.editErr);
-
-      if (res) {
-        html += '<div class="compare"><div class="frame">' +
-            '<img src="' + img.dataUrl + '" alt="قبل">' +
-            '<img class="after-img" id="cmp-after" src="' + res + '" alt="بعد">' +
-            '<div class="divider" id="cmp-div"></div>' +
-            '<span class="lbl before">قبل</span><span class="lbl after">بعد</span></div>' +
-          '<input class="range" id="cmp-range" type="range" min="0" max="100" value="50" aria-label="قارن قبل وبعد">' +
-          '<div class="row">' +
-            '<button class="btn primary" id="ed-save">' + I.save + ' احفظ الصورة</button>' +
-            '<button class="btn" id="ed-share">' + I.share + ' شارك</button>' +
-          '</div>' +
-          '<div class="row">' +
-            '<button class="btn ghost" id="ed-again">عدّل تاني على النتيجة</button>' +
-            '<button class="btn ghost" id="ed-reset">صورة جديدة</button>' +
-          '</div></div>';
+  function splitSentences(text) {
+    var clean = String(text || '')
+      .replace(/```[\s\S]*?```/g, ' ')
+      .replace(/[*_#>`|]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    var out = [], buf = '';
+    for (var i = 0; i < clean.length; i++) {
+      var ch = clean.charAt(i);
+      buf += ch;
+      if ('.!?؟…'.indexOf(ch) >= 0) {
+        if (buf.trim()) out.push(buf.trim());
+        buf = '';
+      } else if (buf.length > 170 && '،, '.indexOf(ch) >= 0) {
+        if (buf.trim()) out.push(buf.trim());
+        buf = '';
       }
     }
-    html += '</div>';
-    pane.innerHTML = html;
+    if (buf.trim()) out.push(buf.trim());
+    if (!out.length) out.push(clean);
+    return out.slice(0, 30);
+  }
 
-    $('#ed-back').addEventListener('click', function () { showView('chat'); renderMessages(); });
-    if ($('#ed-cam')) $('#ed-cam').addEventListener('click', function () { $('#file-edit-cam').click(); });
-    if ($('#ed-gal')) $('#ed-gal').addEventListener('click', function () { $('#file-edit').click(); });
-    if ($('#ed-x')) $('#ed-x').addEventListener('click', function () {
-      S.editImg = null; S.editResult = null; S.editErr = null; S.editPrompt = '';
-      renderEditor();
+  function paintSpeak() {
+    A.$$('#msgs [data-speak]').forEach(function (b) {
+      var on = q.id && b.getAttribute('data-speak') === q.id;
+      b.classList.toggle('playing', !!on);
+      b.innerHTML = on ? (I.pause + ' وقف') : (I.speaker + ' اسمعها');
     });
-    var ta = $('#ed-prompt');
-    if (ta) {
-      ta.addEventListener('input', function () { S.editPrompt = ta.value; });
-      $$('#edit-pane .qchip').forEach(function (b) {
-        b.addEventListener('click', function () {
-          var q = b.getAttribute('data-q');
-          ta.value = ta.value ? (ta.value.replace(/[،,]\s*$/, '') + '، ' + q) : q;
-          S.editPrompt = ta.value;
-          ta.focus();
-        });
-      });
+  }
+
+  function stopAudio() {
+    if (q.audio) { try { q.audio.pause(); } catch (e) {} try { q.audio.src = ''; } catch (e) {} }
+    q = { id: null, queue: [], playing: false, audio: null, fetching: false };
+    paintSpeak();
+  }
+
+  function pumpAudio() {
+    if (!q.id) return;
+    if (q.playing || !q.queue.length) {
+      if (!q.playing && !q.queue.length && !q.fetching) { q = { id: null, queue: [], playing: false, audio: null, fetching: false }; paintSpeak(); }
+      return;
     }
-    if ($('#ed-model')) $('#ed-model').addEventListener('click', imageModelSheet);
-    if ($('#ed-run')) $('#ed-run').addEventListener('click', runEdit);
-
-    var rng = $('#cmp-range');
-    if (rng) {
-      var apply = function () {
-        var v = +rng.value;
-        var after = $('#cmp-after'), div = $('#cmp-div');
-        if (after) after.style.clipPath = 'inset(0 0 0 ' + v + '%)';
-        if (div) div.style.left = v + '%';
-      };
-      rng.addEventListener('input', apply);
-      apply();
-    }
-    if ($('#ed-save')) $('#ed-save').addEventListener('click', saveResult);
-    if ($('#ed-share')) $('#ed-share').addEventListener('click', shareResult);
-    if ($('#ed-again')) $('#ed-again').addEventListener('click', async function () {
-      var src = S.editResult;
-      if (!src) return;
-      try {
-        var blob = await (await fetch(src)).blob();
-        var dims = await loadBitmap(blob);
-        S.editImg = { dataUrl: src, blob: blob, w: dims.width, h: dims.height };
-        S.editResult = null; S.editErr = null;
-      } catch (e) {}
-      renderEditor();
-    });
-    if ($('#ed-reset')) $('#ed-reset').addEventListener('click', function () {
-      S.editImg = null; S.editResult = null; S.editErr = null; S.editPrompt = '';
-      renderEditor();
-    });
-    bindNotice();
+    var url = q.queue.shift();
+    var a = new Audio(url);
+    q.audio = a; q.playing = true;
+    a.onended = function () { q.playing = false; q.audio = null; pumpAudio(); };
+    a.onerror = function () { q.playing = false; q.audio = null; pumpAudio(); };
+    var p = a.play();
+    if (p && p.catch) p.catch(function () { q.playing = false; q.audio = null; pumpAudio(); });
   }
 
-  function setProgress(p, label) {
-    var fill = $('#ed-fill'), pct = $('#ed-pct'), txt = $('#ed-ptxt'), wrap = $('#ed-progress');
-    if (!fill) return;
-    if (wrap) wrap.hidden = false;
-    var v = Math.round(A.clamp(p, 0, 1) * 100);
-    fill.style.width = v + '%';
-    if (pct) pct.textContent = v + '%';
-    if (txt && label) txt.textContent = label;
-  }
-
-  var tickTimer = null;
-  function startTick() {
-    var p = 0.06;
-    stopTick();
-    tickTimer = setInterval(function () {
-      p = Math.min(0.9, p + 0.02 + Math.random() * 0.02);
-      setProgress(p, 'بعدّل الصورة… استنى شوية');
-    }, 900);
-  }
-  function stopTick() { if (tickTimer) { clearInterval(tickTimer); tickTimer = null; } }
-
-  async function runEdit() {
-    if (S.editing) return;
-    if (!S.editImg) { toast('اختار صورة الأول'); return; }
-    var prompt = (S.editPrompt || '').trim();
-    if (!prompt) { toast('اكتب عايز تغيّر إيه'); var t = $('#ed-prompt'); if (t) t.focus(); return; }
+  async function speakMessage(id) {
+    var c = activeChat();
+    if (!c) return;
+    if (q.id === id) { stopAudio(); return; }
+    var m = c.messages.filter(function (x) { return x.id === id; })[0];
+    if (!m || !m.text) return;
     if (!getKey()) { openKeySheet(); return; }
-    S.editing = true; S.editErr = null; S.editResult = null;
-    renderEditor();
-    setProgress(0.03, 'بجهّز الصورة…');
-    startTick();
+    stopAudio();
+    q.id = id; q.fetching = true;
+    paintSpeak();
+    var chunks = m.speech || (m.speech = splitSentences(m.text));
     try {
-      var out = await A.editImage({
-        provider: S.provider,
-        key: getKey(),
-        model: S.emodel,
-        prompt: prompt,
-        dataUrl: S.editImg.dataUrl,
-        blob: S.editImg.blob,
-        onProgress: function (p) { setProgress(0.05 + p * 0.6, 'برفع الصورة…'); }
-      });
-      stopTick();
-      setProgress(1, 'خلصت');
-      S.editResult = out;
-    } catch (e) {
-      stopTick();
-      S.editErr = A.errorInfo(e, { provider: S.provider, kind: 'image' });
-      S.editResult = null;
-    } finally {
-      S.editing = false;
-      renderEditor();
-    }
-  }
-
-  function resultExt() {
-    var src = S.editResult || '';
-    if (src.indexOf('data:image/png') === 0) return { ext: 'png', type: 'image/png' };
-    if (src.indexOf('data:image/webp') === 0) return { ext: 'webp', type: 'image/webp' };
-    return { ext: 'jpg', type: 'image/jpeg' };
-  }
-
-  function saveResult() {
-    if (!S.editResult) return;
-    var r = resultExt();
-    var a = document.createElement('a');
-    a.href = S.editResult;
-    a.download = 'masaedy-' + Date.now() + '.' + r.ext;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    toast('الصورة اتحفظت');
-  }
-
-  async function shareResult() {
-    if (!S.editResult) return;
-    var r = resultExt();
-    try {
-      var blob = await (await fetch(S.editResult)).blob();
-      var file = new File([blob], 'edited.' + r.ext, { type: r.type });
-      if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'صورة معدّلة من مساعدي' });
-        return;
+      for (var i = 0; i < chunks.length; i++) {
+        if (q.id !== id) return;
+        var url = await A.tts({ key: getKey(), text: chunks[i], voice: S.voice });
+        if (q.id !== id) return;
+        q.queue.push(url);
+        pumpAudio();
       }
-      toast('المشاركة مش متاحة هنا — استخدم «احفظ»');
     } catch (e) {
-      toast('المشاركة مش متاحة هنا — استخدم «احفظ»');
+      stopAudio();
+      S.notice = A.errorInfo(e, { provider: S.provider, kind: 'tts' });
+      renderMessages();
+    } finally {
+      q.fetching = false;
+      pumpAudio();
     }
+  }
+
+  /* ---------------- voice in (record -> 16k mono WAV) ---------------- */
+  var rec = { mr: null, chunks: [], stream: null, t0: 0, timer: null, cancelled: false };
+
+  function paintRecording() {
+    var bar = $('#recbar');
+    if (!bar) return;
+    bar.classList.toggle('on', !!S.recording);
+    var t = $('#rectime');
+    if (t && S.recording) {
+      var s = Math.floor((Date.now() - rec.t0) / 1000);
+      t.textContent = Math.floor(s / 60) + ':' + ('0' + (s % 60)).slice(-2);
+    }
+  }
+
+  async function startRecording() {
+    if (S.recording || S.transcribing) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
+      toast('المتصفح ده مش بيسجل صوت'); return;
+    }
+    if (!getKey()) { openKeySheet(); return; }
+    var stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
+    } catch (e) { toast('محتاج إذن المايك من المتصفح'); return; }
+    rec.stream = stream; rec.chunks = []; rec.cancelled = false;
+    var mr;
+    try { mr = new MediaRecorder(stream); } catch (e) { toast('مش قادر أسجل على المتصفح ده'); return; }
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) rec.chunks.push(e.data); };
+    mr.onstop = onRecordingStop;
+    mr.start();
+    rec.mr = mr; rec.t0 = Date.now(); S.recording = true;
+    paintRecording();
+    rec.timer = setInterval(paintRecording, 250);
+  }
+
+  function stopRecording(cancelled) {
+    rec.cancelled = !!cancelled;
+    if (rec.mr && rec.mr.state !== 'inactive') { try { rec.mr.stop(); } catch (e) {} }
+    if (rec.stream) { try { rec.stream.getTracks().forEach(function (t) { t.stop(); }); } catch (e) {} }
+    clearInterval(rec.timer);
+    S.recording = false;
+    paintRecording();
+  }
+
+  function setTranscribing(on) {
+    S.transcribing = on;
+    var txt = $('#rectxt');
+    if (txt) txt.textContent = on ? 'بفرّغ الكلام…' : 'بسجل… اتكلم عادي';
+    var mic = $('#btn-mic');
+    if (mic) mic.disabled = on;
+  }
+
+  async function onRecordingStop() {
+    if (rec.cancelled) return;
+    var type = (rec.chunks[0] && rec.chunks[0].type) || 'audio/webm';
+    var blob = new Blob(rec.chunks, { type: type });
+    if (!blob.size) { toast('مفيش صوت اتسجل'); return; }
+    setTranscribing(true);
+    toast('بفرّغ الكلام…');
+    try {
+      var wav = await blobToWav16k(blob);
+      var text = await A.transcribe({ key: getKey(), wavBase64: wav.base64, model: 'gemini-3.5-flash' });
+      var inp = $('#input');
+      inp.value = (inp.value ? inp.value.trim() + ' ' : '') + text.trim();
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.focus();
+      toast('التفريغ جاهز — راجعه وابعته');
+    } catch (e) {
+      S.notice = A.errorInfo(e, { provider: S.provider, kind: 'chat' });
+      renderMessages();
+    } finally {
+      setTranscribing(false);
+    }
+  }
+
+  async function blobToWav16k(blob) {
+    var ab = await blob.arrayBuffer();
+    var AC = window.AudioContext || window.webkitAudioContext;
+    var ctx = new AC();
+    var decoded = await new Promise(function (res, rej) {
+      ctx.decodeAudioData(ab, res, function () { rej(new Error('decode')); });
+    });
+    var rate = 16000;
+    var frames = Math.max(1, Math.ceil(decoded.duration * rate));
+    var off = new OfflineAudioContext(1, frames, rate);
+    var src = off.createBufferSource();
+    src.buffer = decoded;
+    src.connect(off.destination);
+    src.start();
+    var rendered = await off.startRendering();
+    try { ctx.close(); } catch (e) {}
+    var wav = encodeWav(rendered.getChannelData(0), rate);
+    return { blob: wav, base64: await blobToBase64(wav) };
+  }
+
+  function encodeWav(samples, rate) {
+    var buf = new ArrayBuffer(44 + samples.length * 2);
+    var v = new DataView(buf);
+    function str(o, t) { for (var i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); }
+    str(0, 'RIFF'); v.setUint32(4, 36 + samples.length * 2, true); str(8, 'WAVE');
+    str(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, samples.length * 2, true);
+    var o = 44;
+    for (var i = 0; i < samples.length; i++, o += 2) {
+      var x = Math.max(-1, Math.min(1, samples[i]));
+      v.setInt16(o, x < 0 ? x * 0x8000 : x * 0x7fff, true);
+    }
+    return new Blob([buf], { type: 'audio/wav' });
+  }
+
+  function blobToBase64(blob) {
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { var s = String(fr.result); res(s.slice(s.indexOf(',') + 1)); };
+      fr.onerror = rej;
+      fr.readAsDataURL(blob);
+    });
   }
 
   /* ---------------- wiring ---------------- */
@@ -1003,14 +994,17 @@
     $('#drawer-close').addEventListener('click', closeDrawer);
     $('#scrim').addEventListener('click', function () { closeDrawer(); closeSheet(); });
     $('#btn-new').addEventListener('click', function () { closeDrawer(); showView('chat'); newChat(); });
-    $('#btn-photo').addEventListener('click', function () { showView('edit'); });
-    $('#drawer-photo').addEventListener('click', function () { closeDrawer(); showView('edit'); });
     $('#btn-gear').addEventListener('click', function () { showView('settings'); });
     $('#drawer-gear').addEventListener('click', function () { closeDrawer(); showView('settings'); });
 
     $('#composer').addEventListener('submit', function (e) { e.preventDefault(); sendMessage(); });
     $('#btn-stop').addEventListener('click', stopStreaming);
     $('#btn-attach').addEventListener('click', attachSheet);
+    $('#btn-mic').addEventListener('click', function () {
+      if (S.recording) stopRecording(false); else startRecording();
+    });
+    $('#rec-stop').addEventListener('click', function () { stopRecording(false); });
+    $('#rec-cancel').addEventListener('click', function () { stopRecording(true); toast('اتلغى التسجيل'); });
     $('#attach-del').addEventListener('click', clearAttach);
 
     var inp = $('#input');
@@ -1027,8 +1021,6 @@
 
     $('#file-chat').addEventListener('change', onChatFile);
     $('#file-chat-cam').addEventListener('change', onChatFile);
-    $('#file-edit').addEventListener('change', onEditFile);
-    $('#file-edit-cam').addEventListener('change', onEditFile);
 
     var s0 = $('#btn-send');
     if (s0) s0.disabled = true;
@@ -1052,19 +1044,6 @@
     } catch (err) { toast('مش قادر أقرا الصورة دي'); }
   }
 
-  async function onEditFile(e) {
-    var f = e.target.files && e.target.files[0];
-    e.target.value = '';
-    if (!f) return;
-    showView('edit');
-    toast('بجهّز الصورة…');
-    try {
-      var o = await downscale(f, 1536, 0.9);
-      S.editImg = o; S.editResult = null; S.editErr = null; S.editPrompt = '';
-      renderEditor();
-    } catch (err) { toast('مش قادر أقرا الصورة دي'); }
-  }
-
   /* ---------------- PWA ---------------- */
   function registerSW() {
     if (!('serviceWorker' in navigator)) return;
@@ -1084,9 +1063,6 @@
     if (d === '402') {
       S.notice = A.errorInfo({ status: 402, reason: 'card_required' }, { provider: 'exp', kind: 'chat' });
       showView('chat'); renderMessages();
-    } else if (d === '429img') {
-      S.editErr = A.errorInfo({ status: 429, reason: 'RESOURCE_EXHAUSTED' }, { provider: 'gemini', kind: 'image' });
-      showView('edit'); renderEditor();
     } else if (d === '401') {
       S.notice = A.errorInfo({ status: 400, reason: 'API_KEY_INVALID' }, { provider: 'gemini', kind: 'chat' });
       showView('chat'); renderMessages();
