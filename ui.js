@@ -476,7 +476,7 @@
     var meta = '<div class="meta"><span>' + esc(A.fmtTime(m.ts)) + '</span>' +
       (m.stopped ? '<span>· اتوقف</span>' : '') +
       ((m.text || '').length ? '<button class="act" type="button" data-copy="' + m.id + '">' + I.copy + ' نسخ</button>' : '') +
-      (!isUser && !m.pending && (m.text || '').length > 2 ? '<button class="act" type="button" data-speak="' + m.id + '">' + I.speaker + ' اسمعها</button>' : '') +
+      (!isUser && !m.pending && getKey() && (m.text || '').length > 2 ? '<button class="act" type="button" data-speak="' + m.id + '">' + I.speaker + ' اسمعها</button>' : '') +
       (!isUser && !m.pending ? '<button class="act" type="button" data-regen="' + m.id + '">' + I.refresh + ' إعادة</button>' : '') +
       '</div>';
     return '<div class="msg ' + (isUser ? 'user' : 'ai') + '" data-id="' + m.id + '">' +
@@ -687,7 +687,7 @@
     var inp = $('#input');
     var text = (inp.value || '').trim();
     if (!text && !S.attach) return;
-    if (!getKey()) { toast('مفيش مفتاح متاح دلوقتي — افتح الإعدادات'); showView('settings'); return; }
+    if (!getKey() && !A.endpoint()) { toast('مفيش مفتاح متاح دلوقتي — افتح الإعدادات'); showView('settings'); return; }
     if (S.streaming) { toast('استنى الرد يخلص أو اوقفه'); return; }
     var c = activeChat() || newChat();
     if (!c.model) c.model = S.model;
@@ -1333,7 +1333,7 @@
 
     showView('chat');
     ensureGreeting();
-    if (!getKey()) {
+    if (!getKey() && !A.endpoint()) {
       S.notice = {
         kind: 'nokey', title: 'محتاج مفتاح مرة واحدة بس',
         body: 'التطبيق محتاج مفتاح Google AI Studio عشان يرد. حطه من الإعدادات مرة واحدة، وهيتحفظ على الجهاز ده ويفضل شغال.',
@@ -1343,6 +1343,7 @@
     renderMessages();
     scrollBottom();
     if (getKey()) checkKey(true);
+    if (!getKey()) { var micB = $('#btn-mic'); if (micB) micB.hidden = true; }
 
     loadRems();
     setTimeout(tickRems, 1200);
