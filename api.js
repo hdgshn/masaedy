@@ -150,10 +150,9 @@ var AI = (window.AI = window.AI || {});
         };
       }
       if (st === 400) {
-        var extra = msg ? String(msg).slice(0, 200) : '';
         return {
           kind: 'bad', title: 'الطلب مش مظبوط',
-          body: 'جوجل رفضت الطلب' + (extra ? ': ' + extra : '.') + ' جرّب تبسّط السؤال أو تغيّر الموديل.',
+          body: 'جوجل رفضت الطلب ده. جرّب تعيد صياغة السؤال أو تبعت صورة أصغر.',
           actions: [{ label: 'جرب تاني', act: 'retry' }]
         };
       }
@@ -185,8 +184,8 @@ var AI = (window.AI = window.AI || {});
       }
       if (st >= 500) {
         return {
-          kind: 'server', title: 'السيرفر مش راد',
-          body: 'حصل خطأ عند السيرفر نفسه. جرب تاني بعد شوية.',
+          kind: 'server', title: 'السيرفر مش راد دلوقتي',
+          body: 'جوجل عندها ضغط على الموديل دلوقتي. جرب تاني بعد لحظة — التطبيق بيحاول لوحده كذا مرة قبل كده.',
           actions: [{ label: 'جرب تاني', act: 'retry' }]
         };
       }
@@ -207,8 +206,8 @@ var AI = (window.AI = window.AI || {});
       };
     }
     return {
-      kind: 'other', title: 'حصلت مشكلة',
-      body: 'حاولت أوصل للسيرفر ومرضيش' + (msg ? ': ' + String(msg).slice(0, 160) : '.') + ' جرب تاني بعد شوية.',
+      kind: 'other', title: 'حصلت مشكلة مؤقتة',
+      body: 'السيرفر مش راد دلوقتي. جرب تاني بعد شوية — لو كرر معاك قولي.',
       actions: [{ label: 'جرب تاني', act: 'retry' }]
     };
   };
@@ -335,9 +334,46 @@ var AI = (window.AI = window.AI || {});
     return { finish: finish };
   }
 
+  A.CHAIN = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.1-flash-lite'];
+
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
   async function geminiChatStream(o) {
+    var chain = [o.model].concat(A.CHAIN).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    var emitted = false;
+    var inner = Object.assign({}, o, {
+      onDelta: function (t) { emitted = true; o.onDelta(t); }
+    });
+    var lastErr = null;
+    for (var i = 0; i < chain.length; i++) {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        try {
+          return await geminiOnce(inner, chain[i]);
+        } catch (e) {
+          lastErr = e;
+          var st = (e && e.status) || 0;
+          if (emitted) throw e;                                  // a stream that produced text is never restarted
+          var retriable = (st === 0 || st === 429 || st === 500 || st === 502 || st === 503 || st === 504);
+          if (!retriable) {
+            if (st === 404 || /not found|no longer available/i.test((e && e.message) || '')) break;  // next model
+            throw e;
+          }
+          if (attempt === 0) {
+            if (o.onRetry) o.onRetry(chain[i]);
+            await sleep(700);
+            continue;
+          }
+          break;                                                  // second failure on this model: next model
+        }
+      }
+      if (i < chain.length - 1 && o.onRetry) o.onRetry(chain[i + 1]);
+    }
+    throw lastErr || new ApiError(0, 'all models failed');
+  }
+
+  async function geminiOnce(o, model) {
     var base = A.PROVIDERS.gemini.base;
-    var url = base + '/models/' + encodeURIComponent(o.model) + ':streamGenerateContent?alt=sse';
+    var url = base + '/models/' + encodeURIComponent(model) + ':streamGenerateContent?alt=sse';
     var res;
     try {
       res = await fetch(url, {
@@ -355,14 +391,10 @@ var AI = (window.AI = window.AI || {});
       try { raw = await res.text(); } catch (e) {}
       var err = new ApiError(res.status, raw);
       var low = (err.message || '').toLowerCase();
-      if ((res.status === 404 || /not found|no longer available/i.test(low)) &&
-          o.model !== 'gemini-flash-latest' && !o._fb) {
-        return geminiChatStream(Object.assign({}, o, { _fb: true, model: 'gemini-flash-latest' }));
-      }
       if (res.status === 400 && low.indexOf('thinking') >= 0 && !o._noThinking) {
         var b2 = geminiBody(o.history);
         delete b2.generationConfig.thinkingConfig;
-        return geminiChatStream(Object.assign({}, o, { _noThinking: true, _body: b2 }));
+        return geminiOnce(Object.assign({}, o, { _noThinking: true, _body: b2 }), model);
       }
       throw err;
     }
