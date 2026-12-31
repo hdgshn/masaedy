@@ -522,6 +522,9 @@ var AI = (window.AI = window.AI || {});
     { id: 'Charon', name: 'شارون',  desc: 'هادي وعميق' }
   ];
 
+  // measured on this key: 3.8-flash-tts hits the free daily cap first, the lite + preview ids still answer
+  A.TTS_CHAIN = ['gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-3.8-flash-tts'];
+
   A.tts = async function (o) {
     var body = {
       contents: [{ role: 'user', parts: [{ text: o.text }] }],
@@ -530,16 +533,27 @@ var AI = (window.AI = window.AI || {});
         speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: o.voice || 'Kore' } } }
       }
     };
-    var res = await postJson(
-      A.PROVIDERS.gemini.base + '/models/gemini-3.8-flash-tts:generateContent',
-      { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
-      JSON.stringify(body), null, 60000
-    );
-    if (res.status < 200 || res.status >= 300) throw new ApiError(res.status, res.text);
-    var json = A.parseJson(res.text) || {};
-    var url = pickInlineImage(json);
-    if (!url) throw new ApiError(0, 'no_audio');
-    return url;
+    var lastErr = null;
+    for (var i = 0; i < A.TTS_CHAIN.length; i++) {
+      var res = await postJson(
+        A.PROVIDERS.gemini.base + '/models/' + A.TTS_CHAIN[i] + ':generateContent',
+        { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
+        JSON.stringify(body), null, 60000
+      );
+      if (res.status >= 200 && res.status < 300) {
+        var json = A.parseJson(res.text) || {};
+        var url = pickInlineImage(json);
+        if (url) return url;
+        lastErr = new ApiError(0, 'no_audio');
+        continue;
+      }
+      var err = new ApiError(res.status, res.text);
+      lastErr = err;
+      if (res.status === 429) continue;          // this id is capped for today, try the next voice model
+      if (res.status === 400 || res.status === 404) continue;
+      throw err;
+    }
+    throw lastErr || new ApiError(0, 'no_audio');
   };
 
   /* ---------- voice in (transcribe a WAV) ---------- */
