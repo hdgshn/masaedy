@@ -689,3 +689,21 @@ main { position: relative; flex: 1 1 auto; min-height: 0; }
   border: 1px solid rgba(255, 107, 107, .4);
 }
 .retryline { margin-top: 6px; font-size: 12px; color: #9fb0c8; }
+
+/* ---------------- reminders (فكّرني) ---------------- */
+.sheet h3 svg { width: 18px; height: 18px; vertical-align: -3px; margin-inline-end: 4px; }
+.rem-input { display: flex; gap: 8px; margin: 4px 0 8px; }
+.rem-input input { flex: 1; min-width: 0; height: 44px; border-radius: 14px; border: 1px solid rgba(255,255,255,.12);
+  background: rgba(255,255,255,.04); color: inherit; padding: 0 14px; font: inherit; font-size: 15px; }
+.rem-input input:focus { outline: none; border-color: rgba(124,92,255,.6); }
+.rem-input .btn { height: 44px; padding: 0 18px; }
+.rem-prev { font-size: 13px; color: var(--muted); min-height: 18px; margin-bottom: 10px; line-height: 1.7; }
+.rem-list { display: grid; gap: 8px; margin-top: 6px; }
+.rem-row { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 14px;
+  background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.07); }
+.rem-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.rem-main b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rem-main span { font-size: 12px; color: var(--muted); }
+.rem-row .btn.small { height: 30px; padding: 0 10px; font-size: 12.5px; border-radius: 10px; text-decoration: none; }
+.sheet .note { font-size: 12px; color: var(--muted); line-height: 1.9; margin: 14px 0 0;
+  border-top: 1px solid rgba(255,255,255,.08); padding-top: 12px; }
