@@ -17,10 +17,8 @@ var AI = (window.AI = window.AI || {});
       keyUrl: 'https://aistudio.google.com/apikey',
       base: 'https://generativelanguage.googleapis.com/v1beta',
       chat: [
-        { id: 'gemini-3.8-flash',       name: 'جيميناي 3.8 فلاش',      desc: 'سريع وذكي — الأفضل للاستخدام اليومي', tag: 'افتراضي' },
-        { id: 'gemini-3.5-flash',       name: 'جيميناي 3.5 فلاش',      desc: 'نسخة أقدم شوية وأخف' },
-        { id: 'gemini-3.5-flash-lite',  name: 'جيميناي 3.5 فلاش لايت', desc: 'الأخف والأسرع في الردود القصيرة' },
-        { id: 'gemini-3.1-pro-preview', name: 'جيميناي 3.1 برو',       desc: 'للأسئلة الصعبة — عليه كوتا أقل، مش للاستخدام اليومي' }
+        { id: 'gemini-3.5-flash',      name: 'جيميناي 3.5 فلاش', desc: 'سريع وذكي — الافتراضي', tag: 'افتراضي' },
+        { id: 'gemini-flash-latest',   name: 'جيميناي فلاش (الأحدث)', desc: 'نفس السرعة، نسخة محدّثة باستمرار' }
       ],
       image: [
         { id: 'gemini-3.1-flash-image', name: 'جيميناي 3.1 فلاش للصور', desc: 'الأحدث في تعديل الصور', tag: 'مقترح' },
@@ -46,11 +44,11 @@ var AI = (window.AI = window.AI || {});
     }
   };
 
-  A.STABLE = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'];
+  A.STABLE = ['gemini-3.5-flash', 'gemini-flash-latest'];
   A.isUnstable = function (id) {
     var s = String(id || '');
-    if (s === 'gemini-3.1-pro-preview') return false;
-    return /preview|research|exp-|experimental/i.test(s) || /^gemini-2\.5/.test(s);
+    // pro and preview ids return 429 "limit: 0" on the free tier, so they are never offered
+    return /preview|research|experimental|-pro|pro-|^gemini-2\./i.test(s);
   };
 
   A.provider = function () {
@@ -284,6 +282,10 @@ var AI = (window.AI = window.AI || {});
       try { raw = await res.text(); } catch (e) {}
       var err = new ApiError(res.status, raw);
       var low = (err.message || '').toLowerCase();
+      if ((res.status === 404 || /not found|no longer available/i.test(low)) &&
+          o.model !== 'gemini-flash-latest' && !o._fb) {
+        return geminiChatStream(Object.assign({}, o, { _fb: true, model: 'gemini-flash-latest' }));
+      }
       if (res.status === 400 && low.indexOf('thinking') >= 0 && !o._noThinking) {
         var b2 = geminiBody(o.history);
         delete b2.generationConfig.thinkingConfig;
