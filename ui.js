@@ -308,7 +308,15 @@
         '<span class="md">' + esc(pr.hint) + '</span></span></button>';
     }).join('');
 
+    var mem = {};
+    try { mem = JSON.parse(A.lsGet('ai.mem') || '{}') || {}; } catch (e) { mem = {}; }
     pane.innerHTML = '<div class="pane-inner">' +
+      '<div class="card"><h3>' + I.bell + ' مساعدي يفتكرك</h3>' +
+        '<p class="sub" style="font-size:12.5px;color:var(--muted);margin:0 0 10px">اسمك وحاجات تحب يفتكرها — بتتحفظ على الجهاز بس وبتتضاف لكل محادثة.</p>' +
+        '<input class="memin" id="mem-name" placeholder="اسمك (مثال: فادي)" value="' + esc(mem.name || '') + '">' +
+        '<input class="memin" id="mem-notes" placeholder="حاجات تحب يفتكرها (مثال: طالب بكالوريا، بحب الردود المختصرة)" value="' + esc(mem.notes || '') + '">' +
+        '<button class="btn primary" id="mem-save" style="margin-top:10px">احفظ</button>' +
+      '</div>' +
       '<div class="card"><h3>' + I.globe + ' مزوّد الخدمة</h3><div class="models">' + provRows + '</div></div>' +
       '<div class="card"><h3>' + I.key + ' مفتاح ' + esc(p.label) + '</h3>' +
         (k
@@ -366,6 +374,13 @@
         showView('welcome');
       });
     });
+    var mSave = $('#mem-save');
+    if (mSave) mSave.addEventListener('click', function () {
+      var nm = ($('#mem-name') || {}).value || '', nt = ($('#mem-notes') || {}).value || '';
+      A.lsSet('ai.mem', JSON.stringify({ name: nm.trim(), notes: nt.trim() }));
+      toast('اتحفظ — هفتكرك من دلوقتي');
+    });
+
     $$('#settings-pane [data-prov]').forEach(function (b) {
       b.addEventListener('click', function () {
         S.provider = b.getAttribute('data-prov');
