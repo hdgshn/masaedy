@@ -995,7 +995,14 @@
     toast('بفرّغ الكلام…');
     try {
       var wav = await blobToWav16k(blob);
-      var text = await A.transcribe({ key: getKey(), wavBase64: wav.base64, model: 'gemini-3.5-flash' });
+      var text = '';
+      var chain = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];
+      var lastE = null;
+      for (var ci = 0; ci < chain.length && !text; ci++) {
+        try { text = await A.transcribe({ key: getKey(), wavBase64: wav.base64, model: chain[ci] }); }
+        catch (e2) { lastE = e2; if ((e2 && e2.status) !== 429 && (e2 && e2.status) !== 404) break; }
+      }
+      if (!text) throw (lastE || new Error('no_text'));
       var inp = $('#input');
       inp.value = (inp.value ? inp.value.trim() + ' ' : '') + text.trim();
       inp.dispatchEvent(new Event('input', { bubbles: true }));
