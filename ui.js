@@ -428,6 +428,9 @@
   }
 
   function msgHTML(m) {
+    if (m.role === 'err') {
+      return '<div class="errmark" data-err="' + m.id + '">' + noticeHTML(m.info || A.errorInfo(null)) + '</div>';
+    }
     var isUser = m.role === 'user';
     var imgs = (m.imgs && m.imgs.length)
       ? '<div class="imgs">' + m.imgs.map(function (s) { return '<img src="' + s + '" alt="صورة">'; }).join('') + '</div>'
