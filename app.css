@@ -652,3 +652,33 @@ main { position: relative; flex: 1 1 auto; min-height: 0; }
   * { animation-duration: .001ms !important; transition-duration: .001ms !important; }
   .messages { scroll-behavior: auto; }
 }
+
+/* ---------- voice ---------- */
+.recbar {
+  display: none; align-items: center; gap: 10px;
+  margin-bottom: 8px; padding: 8px 10px;
+  border-radius: 14px;
+  background: rgba(255, 107, 107, .13);
+  border: 1px solid rgba(255, 107, 107, .42);
+}
+.recbar.on { display: flex; }
+.recdot {
+  width: 10px; height: 10px; border-radius: 50%; background: #ff6b6b; flex: 0 0 auto;
+  animation: recpulse 1.05s ease-in-out infinite;
+}
+@keyframes recpulse { 50% { opacity: .2; transform: scale(.75); } }
+#rectime { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 13px; color: #ffd9d3; }
+.rectxt { flex: 1; min-width: 0; font-size: 12.5px; color: #ffc9c2; }
+.recbar .btn { flex: 0 0 auto; }
+.msg .act.playing {
+  color: #8be9ee;
+  border-color: rgba(37, 208, 216, .45);
+  background: rgba(37, 208, 216, .13);
+}
+.composer .cbtn[disabled] { opacity: .4; }
+.cutnote {
+  margin-top: 8px; padding: 7px 10px; border-radius: 10px;
+  font-size: 12px; line-height: 1.7; color: #ffd9b8;
+  background: rgba(255, 190, 77, .12);
+  border: 1px solid rgba(255, 190, 77, .35);
+}
