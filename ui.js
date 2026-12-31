@@ -127,6 +127,7 @@
             '<form class="composer" id="composer" autocomplete="off">' +
               '<button type="button" class="cbtn" id="btn-attach" aria-label="إرفاق صورة">' + I.clip + '</button>' +
               '<button type="button" class="cbtn" id="btn-mic" aria-label="سجل صوت">' + I.mic + '</button>' +
+              '<button type="button" class="cbtn" id="btn-hf" aria-label="وضع الكلام">' + I.speaker + '</button>' +
               '<textarea id="input" rows="1" placeholder="اكتب سؤالك… أو ابعت صورة"></textarea>' +
               '<button type="submit" class="cbtn send" id="btn-send" aria-label="إرسال">' + I.send + '</button>' +
               '<button type="button" class="cbtn stop" id="btn-stop" hidden aria-label="إيقاف">' + I.stop + '</button>' +
@@ -443,10 +444,11 @@
       '<h2>اسأل أي حاجة</h2>' +
       '<p>اكتب سؤالك، أو ابعت صورة مع سؤالك. وتقدر كمان تعدّل صورك من زرار الصورة فوق.</p>' +
       '<div class="chips">' +
-        '<button class="chip" data-say="اشرحلي الفرق بين الذكاء الاصطناعي والتعلم الآلي ببساطة">اشرحلي حاجة صعبة ببساطة</button>' +
         '<button class="chip" data-say="اكتبلي رسالة قصيرة أبعتها لصاحبي أعتذرله إني اتأخرت عليه">اكتبلي رسالة</button>' +
-        '<button class="chip" data-say="اقترحلي 5 أفكار لمشروع بسيط أقدر أعمله">أفكار لمشروع</button>' +
-        '<button class="chip" data-say="ترجملي الجملة دي للإنجليزي: أنا مبسوط إني بدأت">ترجملي</button>' +
+        '<button class="chip" data-say="لخصلي النقاط المهمة في الموضوع ده: ">لخصلي</button>' +
+        '<button class="chip" data-say="اشرحلي ببساطة: ">اشرحلي</button>' +
+        '<button class="chip" data-say="' + esc(A.STUDY_PROMPT) + '">ساعدني في بحث</button>' +
+        '<button class="chip" data-attach-study="1">' + I.clip + ' صورة صفحة للمذاكرة</button>' +
       '</div></div>';
   }
 
@@ -467,6 +469,7 @@
       (m.stopped ? '<span>· اتوقف</span>' : '') +
       ((m.text || '').length ? '<button class="act" type="button" data-copy="' + m.id + '">' + I.copy + ' نسخ</button>' : '') +
       (!isUser && !m.pending && (m.text || '').length > 2 ? '<button class="act" type="button" data-speak="' + m.id + '">' + I.speaker + ' اسمعها</button>' : '') +
+      (!isUser && !m.pending && (m.text || '').length > 2 ? '<button class="act" type="button" data-share="' + m.id + '">' + I.send + ' شارك</button>' : '') +
       (!isUser && !m.pending ? '<button class="act" type="button" data-regen="' + m.id + '">' + I.refresh + ' إعادة</button>' : '') +
       '</div>';
     return '<div class="msg ' + (isUser ? 'user' : 'ai') + '" data-id="' + m.id + '">' +
@@ -488,7 +491,18 @@
     bindMsgActions(); bindNotice(); setHeader(); paintSpeak();
   }
 
+  A.STUDY_PROMPT = 'ساعدني في بحث مدرسي لمشروع البكالوريا: اشرح الموضوع ده كأني طالب بكالوريا — ' +
+    'شرح مبسط، أهم النقاط، مثال من الحياة، ولو فيه مصادر موثوقة اذكرها بالاسم (زي كتاب أو موقع رسمي). ' +
+    'ولو مش متأكد من مصدر قول إنك مش متأكد ومتخترعش مصادر. الموضوع: ';
+
   function bindChips() {
+    $$('#msgs .chip[data-attach-study]').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var inp = $('#input');
+        if (!inp.value.trim()) { inp.value = A.STUDY_PROMPT; autosize(); }
+        attachSheet();
+      });
+    });
     $$('#msgs .chip[data-say]').forEach(function (b) {
       b.addEventListener('click', function () {
         var inp = $('#input');
@@ -506,6 +520,9 @@
         var m = c.messages.filter(function (x) { return x.id === id; })[0];
         if (m) copyText(m.text || '', 'اتنسخ');
       });
+    });
+    $$('#msgs [data-share]').forEach(function (b) {
+      b.addEventListener('click', function () { shareSheet(b.getAttribute('data-share')); });
     });
     $$('#msgs [data-speak]').forEach(function (b) {
       b.addEventListener('click', function () { speakMessage(b.getAttribute('data-speak')); });
@@ -675,6 +692,7 @@
         if (first) c.title = (first.text || 'صورة').slice(0, 42);
       }
       save(); renderChatList(); renderMessages(); scrollBottom();
+      if (S.handsFree && ai.text && !ai.stopped) { speakMessage(ai.id); afterSpokenThenRecord(); }
     }
   }
 
@@ -1037,6 +1055,7 @@
       inp.value = (inp.value ? inp.value.trim() + ' ' : '') + text.trim();
       inp.dispatchEvent(new Event('input', { bubbles: true }));
       inp.focus();
+      if (S.handsFree && inp.value.trim()) { toast('بسمعك… ببعت'); sendMessage(); return; }
       toast('التفريغ جاهز — راجعه وابعته');
     } catch (e) {
       S.notice = A.errorInfo(e, { provider: S.provider, kind: 'chat' });
@@ -1091,6 +1110,119 @@
     });
   }
 
+
+  /* ---------------- hands-free: كلّم وأنا أرد بصوت وأسألك تاني ---------------- */
+  S.handsFree = false;
+  var hfTimer = null;
+
+  function audioBusy() { return !!(q.id && (q.playing || q.queue.length || q.fetching)); }
+
+  function toggleHandsFree() {
+    S.handsFree = !S.handsFree;
+    var b = $('#btn-hf');
+    if (b) b.classList.toggle('on', S.handsFree);
+    clearInterval(hfTimer); hfTimer = null;
+    if (S.handsFree) {
+      toast('وضع الكلام شغال — اتكلم وأنا هسمعك وأرد عليك بالصوت');
+      if (!S.recording) startRecording();
+    } else {
+      stopAudio();
+      if (S.recording) stopRecording(true);
+      toast('وضع الكلام اتقفل');
+    }
+  }
+
+  function afterSpokenThenRecord() {
+    if (!S.handsFree) return;
+    clearInterval(hfTimer);
+    var waited = 0;
+    hfTimer = setInterval(function () {
+      waited += 700;
+      if (!S.handsFree) { clearInterval(hfTimer); return; }
+      if (!audioBusy() || waited > 90000) {
+        clearInterval(hfTimer); hfTimer = null;
+        if (S.handsFree && !S.recording) startRecording();
+      }
+    }, 700);
+  }
+
+  /* ---------------- share an answer ---------------- */
+  function answerText(id) {
+    var c = activeChat(); if (!c) return '';
+    var m = c.messages.filter(function (x) { return x.id === id; })[0];
+    return m ? (m.text || '') : '';
+  }
+
+  function renderAnswerImage(text, cb) {
+    var w = 1080, pad = 64, fs = 34, lh = 56;
+    var cvs = document.createElement('canvas');
+    var g = cvs.getContext('2d');
+    var lines = [];
+    text.split('\n').forEach(function (para) {
+      var words = (para || '').trim().split(/\s+/), line = '';
+      if (!words.length || !words[0]) { lines.push(''); return; }
+      words.forEach(function (wd) {
+        var test = line ? line + ' ' + wd : wd;
+        if (g.measureText(test).width > w - pad * 2 && line) { lines.push(line); line = wd; }
+        else line = test;
+      });
+      if (line) lines.push(line);
+      lines.push('');
+    });
+    var headH = 190;
+    var h = headH + Math.max(1, lines.length) * lh + pad;
+    cvs.width = w; cvs.height = h;
+    g = cvs.getContext('2d');
+    var grad = g.createLinearGradient(0, 0, w, h);
+    grad.addColorStop(0, '#111a33'); grad.addColorStop(1, '#070a12');
+    g.fillStyle = grad; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#7c5cff'; g.fillRect(0, 0, w, 8);
+    g.direction = 'rtl'; g.textAlign = 'right';
+    g.fillStyle = '#c8b6ff'; g.font = 'bold 44px system-ui, Tahoma, sans-serif';
+    g.fillText('مساعدي', w - pad, 92);
+    g.fillStyle = '#6f7d95'; g.font = '26px system-ui, Tahoma, sans-serif';
+    g.fillText('اتعمل بواسطة البشمهندس فادي مرزق', w - pad, 136);
+    g.fillStyle = '#eaf0fa'; g.font = fs + 'px system-ui, Tahoma, sans-serif';
+    lines.forEach(function (ln, i) { g.fillText(ln, w - pad, headH + i * lh); });
+    cvs.toBlob(function (blob) { cb(blob, cvs.toDataURL('image/png')); }, 'image/png');
+  }
+
+  function shareSheet(id) {
+    var text = answerText(id);
+    if (!text) { toast('مفيش نص أشاركه'); return; }
+    openSheet('<h3>' + I.send + ' شارك الرد</h3>' +
+      '<p class="sub">واتساب كنص، أو صورة فيها الرد تنفع تتبعت في جروب.</p>' +
+      '<div class="sheet-actions" style="flex-direction:column;gap:8px">' +
+        '<button class="btn primary block" id="sh-wa">واتساب (نص)</button>' +
+        '<button class="btn block" id="sh-img">صورة للرد</button>' +
+        '<button class="btn ghost block" id="sh-copy">انسخ النص</button>' +
+      '</div>');
+    $('#sh-wa').addEventListener('click', function () {
+      var url = 'https://wa.me/?text=' + encodeURIComponent(text);
+      window.open(url, '_blank');
+      closeSheet();
+    });
+    $('#sh-copy').addEventListener('click', function () {
+      try { navigator.clipboard.writeText(text); toast('اتنسخ'); } catch (e) { toast('مش قادر أنسخ'); }
+      closeSheet();
+    });
+    $('#sh-img').addEventListener('click', function () {
+      toast('بجهّز الصورة…');
+      renderAnswerImage(text, function (blob, dataUrl) {
+        var name = 'masaedy-' + Date.now() + '.png';
+        var file = null;
+        try { file = new File([blob], name, { type: 'image/png' }); } catch (e) {}
+        if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], title: 'مساعدي' }).then(closeSheet).catch(function () {});
+          return;
+        }
+        var a = document.createElement('a');
+        a.href = dataUrl; a.download = name;
+        document.body.appendChild(a); a.click(); a.remove();
+        closeSheet(); toast('الصورة اتنزلت — تقدر تبعتها من المعرض');
+      });
+    });
+  }
 
   /* ---------------- reminders (فكّرني) ---------------- */
   var REM_K = 'ai.rems';
@@ -1256,6 +1388,7 @@
     $('#btn-mic').addEventListener('click', function () {
       if (S.recording) stopRecording(false); else startRecording();
     });
+    $('#btn-hf').addEventListener('click', toggleHandsFree);
     $('#rec-stop').addEventListener('click', function () { stopRecording(false); });
     $('#rec-cancel').addEventListener('click', function () { stopRecording(true); toast('اتلغى التسجيل'); });
     $('#attach-del').addEventListener('click', clearAttach);
