@@ -103,6 +103,7 @@
     return '' +
       '<header class="topbar">' +
         '<button class="icon-btn" id="btn-menu" aria-label="المحادثات">' + I.menu + '</button>' +
+        '<button class="icon-btn accent" id="btn-newtop" aria-label="محادثة جديدة">' + I.plus + '</button>' +
         '<div class="titles"><div class="t1" id="hdr-title">مساعدي</div>' +
           '<div class="t2" id="hdr-sub">مساعدك الذكي</div></div>' +
         '<button class="icon-btn" id="btn-gear" aria-label="الإعدادات">' + I.gear + '</button>' +
@@ -340,8 +341,10 @@
             '<span class="md">' + esc(v.desc) + '</span></span></button>';
         }).join('') + '</div></div>' +
       '<div class="card"><h3>' + I.check + ' عن التطبيق</h3>' +
-        '<p>مساعدي — مساعدك الذكي بالعربي. الشات والصور على موديلات جوجل جيميناي (أو Experiential Labs لو اخترته)، ' +
-        'والمفتاح والمحادثات كلها على جهازك انت بس.</p>' +
+        '<p>مساعدي — مساعدك الذكي بالعربي. الشات والصور على موديلات جوجل جيميناي.</p>' +
+        '<p style="margin-top:8px">محادثاتك كلها على الجهاز ده بس — مفيش سيرفر بيحفظ رسايلك، وكل واحد بيستخدم التطبيق ' +
+        'عنده محادثاته هو ومساعده الخاص. الحاجة الوحيدة المشتركة هي الحصة المجانية بتاعة المفتاح: لو خلصت عند حد ' +
+        'بتخلص عند الكل لحد تاني يوم.</p>' +
         '<p style="margin-top:8px;color:#6f7d95;font-size:12px">نسخة البناء: ' + esc(S.build) + '</p>' +
       '</div>' +
       '<button class="btn ghost block" id="s-back">' + I.back + ' رجوع للشات</button>' +
@@ -586,6 +589,18 @@
         key: getKey(),
         model: c.model || S.model,
         history: buildHistory(c),
+        lastUserText: (function () {
+          for (var i = c.messages.length - 1; i >= 0; i--) {
+            if (c.messages[i].role === 'user') return c.messages[i].text || '';
+          }
+          return '';
+        })(),
+        plan: A.pickModel((function () {
+          for (var i = c.messages.length - 1; i >= 0; i--) {
+            if (c.messages[i].role === 'user') return c.messages[i].text || '';
+          }
+          return '';
+        })()),
         onRetry: function () {
           var el = document.querySelector('[data-id="' + ai.id + '"] .bubble');
           if (el && !acc) el.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>' +
@@ -1036,6 +1051,7 @@
   /* ---------------- wiring ---------------- */
   function wire() {
     $('#btn-menu').addEventListener('click', openDrawer);
+    $('#btn-newtop').addEventListener('click', function () { showView('chat'); newChat(); toast('محادثة جديدة'); });
     $('#drawer-close').addEventListener('click', closeDrawer);
     $('#scrim').addEventListener('click', function () { closeDrawer(); closeSheet(); });
     $('#btn-new').addEventListener('click', function () { closeDrawer(); showView('chat'); newChat(); });
