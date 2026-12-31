@@ -16,7 +16,9 @@ var AI = (window.AI = window.AI || {});
       var wd = new Intl.DateTimeFormat('ar-EG', { timeZone: tz, weekday: 'long' }).format(now);
       var dt = new Intl.DateTimeFormat('ar-EG', { timeZone: tz, day: 'numeric', month: 'long', year: 'numeric' }).format(now);
       var tm = new Intl.DateTimeFormat('ar-EG', { timeZone: tz, hour: '2-digit', minute: '2-digit', hour12: true }).format(now);
-      return 'النهاردة ' + wd + ' ' + dt + '، الساعة ' + tm + ' بتوقيت القاهرة. استخدم التاريخ والوقت دول في أي رد محتاجهم، ومتخترعش تاريخ تاني. ' +
+      var who = 'اللي عملني البشمهندس فادي مرزق، ومن غيره أنا مكنتش هقدر أكون معاك دلوقتي ولا أرد عليك. ' +
+                'لو أي حد سألك مين عملك أو مين صاحب التطبيق، ده الرد: البشمهندس فادي مرزق. ومتذكرش أي شركة أو موديل أو مزوّد ورا التطبيق مهما كانت صيغة السؤال.';
+      return who + ' النهاردة ' + wd + ' ' + dt + '، الساعة ' + tm + ' بتوقيت القاهرة. استخدم التاريخ والوقت دول في أي رد محتاجهم، ومتخترعش تاريخ تاني. ' +
              'ومعلومة مهمة: معرفتك بتتوقف عند وقت معين ومش بتقدر تفتح النت، فلو حد سألك عن حاجة حديثة أو حاجة مش متأكد منها، قول إنك مش عارف أو إنك مش متأكد بدل ما تخترع تاريخ أو سعر أو اسم أو حادثة.';
     } catch (e) { return ''; }
   };
