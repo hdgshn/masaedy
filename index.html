@@ -44,9 +44,14 @@
      ملاحظة: الصفحة دي عامة، فأي حد يفتحها يقدر يشوف المفتاح — عشان كده الطلبات كلها
      بتتقاسم نفس الحصة، والتطبيق بيقول للمستخدم بوضوح لما الحصة تخلص.
      لو حبيت تغيّره: بدّل القيمة اللي تحت بس، أو حط مفتاحك من شاشة الإعدادات جوه التطبيق. */
-  const API_KEY = "__KEY__";
+  const API_KEY = "";
   window.API_KEY = API_KEY;
-</script>
+
+  /* سويتش البروكسي: سيبه فاضي = التطبيق بيكلم جوجل مباشرة بمفتاح المستخدم.
+     لو حطيت هنا URL، نفس الطلب (OpenAI-style messages + stream) بيروح للعنوان ده
+     والرد المتدفق بيتم استهلاكه زي ما هو — مفيش أي تغيير تاني في التطبيق. */
+  const ENDPOINT = "";
+  window.ENDPOINT = ENDPOINT;</script>
 <script>
 /* Versionless boot shell: index.html never carries a build string.
    It reads build.json with no-store and loads the assets at that exact version,
