@@ -256,11 +256,84 @@ var AI = (window.AI = window.AI || {});
   }
 
   /* ---------- chat (streaming) ---------- */
+  A.endpoint = function () { return String(window.ENDPOINT || '').trim(); };
+
   A.chatStream = async function (o) {
     // o: {provider, key, model, history, onDelta, signal}
+    if (A.endpoint()) return proxyChatStream(o);
     if (o.provider === 'gemini') return geminiChatStream(o);
     return openaiChatStream(o);
   };
+
+  /* One-line switch: when index.html sets ENDPOINT, the same OpenAI-style messages body
+     goes to that URL and the streamed reply is consumed here. Nothing else changes. */
+  async function proxyChatStream(o) {
+    var msgs = [{ role: 'system', content: SYS }];
+    o.history.forEach(function (m) {
+      if (m.role !== 'user' && m.role !== 'assistant') return;
+      if (m.role === 'user') {
+        if (m.imgs && m.imgs.length) {
+          var parts = [{ type: 'text', text: m.text || 'إيه ده؟' }];
+          m.imgs.forEach(function (u) { parts.push({ type: 'image_url', image_url: { url: u } }); });
+          msgs.push({ role: 'user', content: parts });
+        } else if (m.text) {
+          msgs.push({ role: 'user', content: m.text });
+        }
+      } else if (m.text) {
+        msgs.push({ role: 'assistant', content: m.text });
+      }
+    });
+    var res;
+    try {
+      res = await fetch(A.endpoint(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: o.model, messages: msgs, stream: true }),
+        signal: o.signal
+      });
+    } catch (e) {
+      if (e && e.name === 'AbortError') throw e;
+      throw new ApiError(0, 'network');
+    }
+    if (!res.ok) {
+      var raw = '';
+      try { raw = await res.text(); } catch (e) {}
+      throw new ApiError(res.status, raw);
+    }
+    var ctype = (res.headers.get('content-type') || '').toLowerCase();
+    if (ctype.indexOf('event-stream') === -1) {
+      var txt = await res.text();
+      var j = A.parseJson(txt);
+      var one = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      if (one) { o.onDelta(one); return { finish: 'STOP' }; }
+      throw new ApiError(res.status, txt);
+    }
+    var reader = res.body.getReader();
+    var dec = new TextDecoder('utf-8');
+    var buf = '', done = false, finish = '';
+    while (!done) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buf += dec.decode(chunk.value, { stream: true });
+      var idx;
+      while ((idx = buf.indexOf('\n')) >= 0) {
+        var line = buf.slice(0, idx).replace(/\r$/, '');
+        buf = buf.slice(idx + 1);
+        if (!line || line.charAt(0) === ':') continue;
+        if (line.indexOf('data:') !== 0) continue;
+        var data = line.slice(5).trim();
+        if (data === '[DONE]') { done = true; break; }
+        var obj = A.parseJson(data);
+        if (!obj) continue;
+        if (obj.error) throw new ApiError(400, JSON.stringify(obj));
+        var ch = obj.choices && obj.choices[0];
+        if (ch && ch.finish_reason) finish = ch.finish_reason;
+        var piece = ch && ch.delta && (ch.delta.content || ch.delta.text);
+        if (typeof piece === 'string' && piece) o.onDelta(piece);
+      }
+    }
+    return { finish: finish };
+  }
 
   async function geminiChatStream(o) {
     var base = A.PROVIDERS.gemini.base;
