@@ -236,11 +236,12 @@ var AI = (window.AI = window.AI || {});
   }
 
   function geminiBody(history, opts) {
+    opts = opts || {};
     var body = {
       contents: toGeminiContents(history),
       generationConfig: {
         temperature: 0.85,
-        maxOutputTokens: 8192,
+        maxOutputTokens: opts.maxTokens || 8192,
         thinkingConfig: { thinkingBudget: 0 }
       }
     };
@@ -334,12 +335,23 @@ var AI = (window.AI = window.AI || {});
     return { finish: finish };
   }
 
-  A.CHAIN = ['gemini-3.5-flash', 'gemini-flash-latest', 'gemini-2.5-flash', 'gemini-3.1-flash-lite'];
+  A.CHAIN = ['gemini-3.1-flash-lite', 'gemini-3.5-flash'];   // measured on this key: lite ~1.3s TTFT, 3.5-flash ~16s
+  A.FAST = 'gemini-3.1-flash-lite';          // short, everyday prompts
+  A.SMART = 'gemini-3.5-flash';              // anything that deserves thinking
+  A.NEEDS_THINKING = /اكتب|اشرح|فسر|حلل|لخص|خطة|مقال|رسالة|كود|برمج|برنامج|صحح|قارن|اشرحي|اكتبلي|ساعدني في|explain|write|code|plan|essay|summar/i;
+
+  A.pickModel = function (text) {
+    var t = String(text || '').trim();
+    if (t.length < 80 && !A.NEEDS_THINKING.test(t)) return { model: A.FAST, maxTokens: 500, chain: [A.FAST, A.SMART] };
+    return { model: A.SMART, maxTokens: 8192, chain: [A.SMART, A.FAST] };
+  };
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
   async function geminiChatStream(o) {
-    var chain = [o.model].concat(A.CHAIN).filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    var plan = o.plan || A.pickModel(o.lastUserText || '');
+    var chain = (o.model && o.model !== plan.model ? [o.model] : []).concat(plan.chain)
+      .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
     var emitted = false;
     var inner = Object.assign({}, o, {
       onDelta: function (t) { emitted = true; o.onDelta(t); }
@@ -379,7 +391,7 @@ var AI = (window.AI = window.AI || {});
       res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
-        body: JSON.stringify(o._body || geminiBody(o.history)),
+        body: JSON.stringify(o._body || geminiBody(o.history, { maxTokens: (o.plan && o.plan.maxTokens) || 8192 })),
         signal: o.signal
       });
     } catch (e) {
@@ -392,7 +404,7 @@ var AI = (window.AI = window.AI || {});
       var err = new ApiError(res.status, raw);
       var low = (err.message || '').toLowerCase();
       if (res.status === 400 && low.indexOf('thinking') >= 0 && !o._noThinking) {
-        var b2 = geminiBody(o.history);
+        var b2 = geminiBody(o.history, { maxTokens: (o.plan && o.plan.maxTokens) || 8192 });
         delete b2.generationConfig.thinkingConfig;
         return geminiOnce(Object.assign({}, o, { _noThinking: true, _body: b2 }), model);
       }
