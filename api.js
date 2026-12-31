@@ -103,6 +103,13 @@ var AI = (window.AI = window.AI || {});
         };
       }
       if (st === 429 || reason === 'RESOURCE_EXHAUSTED' || low.indexOf('quota') >= 0 || low.indexOf('exceeded') >= 0) {
+        if (kind === 'tts') {
+          return {
+            kind: 'quota', title: 'الصوت مش متاح دلوقتي',
+            body: 'جوجل رفضت تحويل الكلام لصوت (حد الطلبات المجانية). استنى دقيقة وجرب تاني، والنص موجود زي ما هو.',
+            actions: [{ label: 'جرب تاني', act: 'retry' }]
+          };
+        }
         if (kind === 'image') {
           return {
             kind: 'quota', title: 'الخطة المجانية مش سامحة بتعديل الصور',
@@ -369,6 +376,57 @@ var AI = (window.AI = window.AI || {});
     }
     return { finish: finish };
   }
+
+  /* ---------- voice out (TTS) ---------- */
+  A.VOICES = [
+    { id: 'Kore',   name: 'كور',    desc: 'صوت دافئ وواضح — الافتراضي' },
+    { id: 'Puck',   name: 'باك',    desc: 'حيوي وسريع' },
+    { id: 'Charon', name: 'شارون',  desc: 'هادي وعميق' }
+  ];
+
+  A.tts = async function (o) {
+    var body = {
+      contents: [{ role: 'user', parts: [{ text: o.text }] }],
+      generationConfig: {
+        responseModalities: ['AUDIO'],
+        speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: o.voice || 'Kore' } } }
+      }
+    };
+    var res = await postJson(
+      A.PROVIDERS.gemini.base + '/models/gemini-3.8-flash-tts:generateContent',
+      { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
+      JSON.stringify(body), null, 60000
+    );
+    if (res.status < 200 || res.status >= 300) throw new ApiError(res.status, res.text);
+    var json = A.parseJson(res.text) || {};
+    var url = pickInlineImage(json);
+    if (!url) throw new ApiError(0, 'no_audio');
+    return url;
+  };
+
+  /* ---------- voice in (transcribe a WAV) ---------- */
+  A.transcribe = async function (o) {
+    var body = {
+      contents: [{
+        role: 'user',
+        parts: [
+          { text: 'فرّغلي التسجيل ده بالحرف وباللغة اللي اتكلم بيها. رجّع النص بس، من غير أي تعليق ولا شرح.' },
+          { inline_data: { mime_type: 'audio/wav', data: o.wavBase64 } }
+        ]
+      }],
+      generationConfig: { thinkingConfig: { thinkingBudget: 0 }, temperature: 0 }
+    };
+    var res = await postJson(
+      A.PROVIDERS.gemini.base + '/models/' + encodeURIComponent(o.model || 'gemini-3.5-flash') + ':generateContent',
+      { 'Content-Type': 'application/json', 'x-goog-api-key': o.key },
+      JSON.stringify(body), null, 90000
+    );
+    if (res.status < 200 || res.status >= 300) throw new ApiError(res.status, res.text);
+    var json = A.parseJson(res.text) || {};
+    var text = geminiText(json).trim();
+    if (!text) throw new ApiError(0, 'no_text');
+    return text;
+  };
 
   /* ---------- models discovery ---------- */
   A.listModels = async function (provider, key) {
