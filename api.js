@@ -46,9 +46,9 @@ var AI = (window.AI = window.AI || {});
 
   A.STABLE = ['gemini-3.5-flash', 'gemini-flash-latest'];
   A.isUnstable = function (id) {
-    var s = String(id || '');
-    // pro and preview ids return 429 "limit: 0" on the free tier, so they are never offered
-    return /preview|research|experimental|-pro|pro-|^gemini-2\./i.test(s);
+    // only the ids that actually answered on this key are offered or kept;
+    // pro / preview ids return 429 "limit: 0" on the free tier.
+    return A.STABLE.indexOf(String(id || '')) === -1;
   };
 
   A.provider = function () {
