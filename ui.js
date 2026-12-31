@@ -169,12 +169,11 @@
   function setHeader() {
     var t1 = $('#hdr-title'), t2 = $('#hdr-sub');
     if (!t1) return;
-    if (S.view === 'settings') { t1.textContent = 'الإعدادات'; t2.textContent = 'المفتاح والموديلات'; return; }
+    if (S.view === 'settings') { t1.textContent = 'الإعدادات'; t2.textContent = 'كل حاجة على جهازك'; return; }
     if (S.view === 'welcome') { t1.textContent = 'أهلاً بيك'; t2.textContent = 'خطوة واحدة ونبدأ'; return; }
     var c = activeChat();
     t1.textContent = (c && c.title) ? c.title : 'محادثة جديدة';
-    var m = modelList().filter(function (x) { return x.id === S.model; })[0];
-    t2.textContent = (m ? m.name : S.model) + ' · ' + prov().label;
+    t2.textContent = 'شات · صور · صوت · تذكيرات';
   }
 
   /* ---------------- welcome ---------------- */
@@ -303,14 +302,6 @@
     if (!pane) return;
     setHeader();
     var p = prov(), k = getKey();
-    var provRows = ['gemini', 'exp'].map(function (id) {
-      var pr = A.PROVIDERS[id];
-      return '<button class="model' + (id === S.provider ? ' on' : '') + '" type="button" data-prov="' + id + '">' +
-        '<span class="dot"></span><span class="mi"><span class="mn">' + esc(pr.label) +
-        (id === 'gemini' ? '<span class="tag">مجاني</span>' : '') + '</span>' +
-        '<span class="md">' + esc(pr.hint) + '</span></span></button>';
-    }).join('');
-
     var mem = {};
     try { mem = JSON.parse(A.lsGet('ai.mem') || '{}') || {}; } catch (e) { mem = {}; }
     pane.innerHTML = '<div class="pane-inner">' +
@@ -320,7 +311,6 @@
         '<input class="memin" id="mem-notes" placeholder="حاجات تحب يفتكرها (مثال: طالب بكالوريا، بحب الردود المختصرة)" value="' + esc(mem.notes || '') + '">' +
         '<button class="btn primary" id="mem-save" style="margin-top:10px">احفظ</button>' +
       '</div>' +
-      '<div class="card"><h3>' + I.globe + ' مزوّد الخدمة</h3><div class="models">' + provRows + '</div></div>' +
       (A.endpoint()
         ? '<div class="card"><h3>' + I.globe + ' مش محتاج مفتاح</h3><p>التطبيق بيشتغل من غير أي إعداد — كل الطلبات بتمر على سيرفر مساعدي، والمفتاح مستخبي هناك.</p></div>'
         : '<div class="card"><h3>' + I.key + ' مفتاح ' + esc(p.label) + '</h3>' +
@@ -342,12 +332,6 @@
               '<a href="' + p.creditsUrl + '" target="_blank" rel="noopener">صفحة الكروت</a>') +
         '</p>' +
       '</div>') +
-      '<div class="card"><h3>' + I.spark + ' موديل الشات</h3><div class="models">' +
-        modelRows(modelList(), S.model, 'data-model') + '</div>' +
-        (S.provider === 'gemini'
-          ? '<p style="margin-top:10px;font-size:12px;color:#6f7d95">القايمة دي جايه من حسابك انت على جوجل.</p>'
-          : '') +
-      '</div>' +
       '<div class="card"><h3>' + I.speaker + ' صوتها</h3><div class="models">' +
         A.VOICES.map(function (v) {
           return '<button class="model' + (v.id === S.voice ? ' on' : '') + '" type="button" data-voice="' + v.id + '">' +
@@ -365,7 +349,7 @@
       '<button class="btn ghost block" id="s-back">' + I.back + ' رجوع للشات</button>' +
     '</div>';
 
-    $('#s-key').addEventListener('click', openKeySheet);
+    if ($('#s-key')) $('#s-key').addEventListener('click', openKeySheet);
     $('#s-back').addEventListener('click', function () { showView('chat'); renderMessages(); });
     if ($('#s-test')) $('#s-test').addEventListener('click', function () { checkKey(false); });
     if ($('#s-del')) $('#s-del').addEventListener('click', function () {
