@@ -921,7 +921,7 @@
     if (q.id === id) { stopAudio(); return; }
     var m = c.messages.filter(function (x) { return x.id === id; })[0];
     if (!m || !m.text) return;
-    if (!getKey()) { toast('مفيش مفتاح متاح دلوقتي'); return; }
+    if (!getKey() && !A.endpoint()) { toast('مفيش مفتاح متاح دلوقتي'); return; }
     stopAudio();
     q.id = id; q.fetching = true;
     paintSpeak();
@@ -963,7 +963,7 @@
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || !window.MediaRecorder) {
       toast('المتصفح ده مش بيسجل صوت'); return;
     }
-    if (!getKey()) { toast('مفيش مفتاح متاح دلوقتي'); return; }
+    if (!getKey() && !A.endpoint()) { toast('مفيش مفتاح متاح دلوقتي'); return; }
     var stream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
