@@ -605,11 +605,19 @@
     var acc = '';
     var meta = null;
     var gotFirst = false, timedOut = false;
+    var hasImg = (function () {
+      for (var j = c.messages.length - 1; j >= 0; j--) {
+        var mm = c.messages[j];
+        if (mm.role === 'user') return !!(mm.imgs && mm.imgs.length);
+      }
+      return false;
+    })();
+    var waitMs = hasImg ? 90000 : 45000;      // الصور بتاخد وقت أطول من الكلام
     var watchdog = setTimeout(function () {
       if (gotFirst || acc) return;
       timedOut = true;
       try { ac.abort(); } catch (e) {}
-    }, 45000);
+    }, waitMs);
     try {
       meta = await A.chatStream({
         provider: S.provider,
@@ -658,7 +666,7 @@
         if (i2 >= 0) c.messages.splice(i2, 1);
         c.messages.push({ id: A.uid(), role: 'err', ts: Date.now(), info: {
           kind: 'slow', title: 'السيرفر اتأخر',
-          body: 'الرد مخدش أكتر من ٤٥ ثانية. جرّب تاني — غالبًا كان بيصحى من النوم.',
+          body: 'الرد مخدش وقت معقول (' + Math.round(waitMs / 1000) + ' ثانية). جرّب تاني — غالبًا السيرفر كان بيصحى من النوم.',
           actions: [{ label: 'جرب تاني', act: 'retry' }]
         } });
       } else if (e && e.name === 'AbortError') {
