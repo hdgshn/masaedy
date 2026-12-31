@@ -19,7 +19,7 @@
   function getKey() { return A.getKey(S.provider); }
 
   function defaultModel(p) {
-    return p === 'gemini' ? 'gemini-2.5-flash' : 'claude-sonnet-5.5';
+    return p === 'gemini' ? 'gemini-3.8-flash' : 'claude-sonnet-5.5';
   }
   function defaultImageModel(p) {
     return (A.PROVIDERS[p] || A.PROVIDERS.gemini).image[0].id;
@@ -100,8 +100,8 @@
     return '' +
       '<header class="topbar">' +
         '<button class="icon-btn" id="btn-menu" aria-label="المحادثات">' + I.menu + '</button>' +
-        '<div class="titles"><div class="t1" id="hdr-title">مساعدي</div>' +
-          '<div class="t2" id="hdr-sub">ذكاء اصطناعي بالعربي</div></div>' +
+        '<div class="titles"><div class="t1" id="hdr-title">حياة</div>' +
+          '<div class="t2" id="hdr-sub">مساعدك الذكي</div></div>' +
         '<button class="icon-btn" id="btn-photo" aria-label="تعديل صورة">' + I.photo + '</button>' +
         '<button class="icon-btn" id="btn-gear" aria-label="الإعدادات">' + I.gear + '</button>' +
       '</header>' +
@@ -127,7 +127,7 @@
         '<section class="view" id="view-edit"><div class="pane" id="edit-pane"></div></section>' +
       '</main>' +
       '<aside class="drawer" id="drawer">' +
-        '<div class="drawer-head"><div class="brand"><span class="mini">✦</span> محادثاتي</div>' +
+        '<div class="drawer-head"><div class="brand"><span class="mini">✦</span> حياة · محادثاتي</div>' +
           '<button class="icon-btn" id="drawer-close" aria-label="إغلاق">' + I.close + '</button></div>' +
         '<button class="btn primary block" id="btn-new" style="margin-bottom:10px">' + I.plus + ' محادثة جديدة</button>' +
         '<div class="chat-list" id="chat-list"></div>' +
@@ -176,7 +176,7 @@
     if (!pane) return;
     var g = A.PROVIDERS.gemini;
     pane.innerHTML = '<div class="pane-inner">' +
-      '<div class="hero"><div class="orb">✦</div><h1>مساعدي</h1>' +
+      '<div class="hero"><div class="orb">✦</div><h1>حياة</h1>' +
         '<p>مساعد ذكي بالعربي: اسأله أي حاجة، ابعتله صورة وهو يشوفها ويجاوبك، وعدّل صورك بكلمة واحدة.</p></div>' +
       '<div class="card"><h3>' + I.key + ' محتاج مفتاح واحد بس — مجاني</h3>' +
         '<ol class="steps">' +
@@ -246,7 +246,7 @@
           S.gmodels = ids;
           A.lsSet(A.K.gmodels, JSON.stringify({ at: Date.now(), ids: ids }));
           if (ids.indexOf(S.model) === -1) {
-            var pref = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.5-pro'].filter(function (x) {
+            var pref = ['gemini-3.8-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-pro-preview'].filter(function (x) {
               return ids.indexOf(x) >= 0;
             })[0] || ids[0];
             S.model = pref;
@@ -320,7 +320,7 @@
       '<div class="card"><h3>' + I.photo + ' موديل تعديل الصور</h3><div class="models">' +
         modelRows(imageModelList(), S.emodel, 'data-emodel') + '</div></div>' +
       '<div class="card"><h3>' + I.check + ' عن التطبيق</h3>' +
-        '<p>مساعدي — تطبيق ذكاء اصطناعي بالعربي. الشات والصور على موديلات جوجل جيميناي (أو Experiential Labs لو اخترته)، ' +
+        '<p>حياة — مساعدك الذكي بالعربي. الشات والصور على موديلات جوجل جيميناي (أو Experiential Labs لو اخترته)، ' +
         'والمفتاح والمحادثات كلها على جهازك انت بس.</p>' +
         '<p style="margin-top:8px;color:#6f7d95;font-size:12px">نسخة البناء: ' + esc(S.build) + '</p>' +
       '</div>' +
