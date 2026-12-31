@@ -586,6 +586,11 @@
         key: getKey(),
         model: c.model || S.model,
         history: buildHistory(c),
+        onRetry: function () {
+          var el = document.querySelector('[data-id="' + ai.id + '"] .bubble');
+          if (el && !acc) el.innerHTML = '<span class="typing"><i></i><i></i><i></i></span>' +
+            '<div class="retryline">بيحاول تاني…</div>';
+        },
         onDelta: function (d) {
           acc += d;
           ai.text = acc;
