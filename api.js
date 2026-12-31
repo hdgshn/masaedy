@@ -551,7 +551,23 @@ var AI = (window.AI = window.AI || {});
   // measured on this key: 3.8-flash-tts hits the free daily cap first, the lite + preview ids still answer
   A.TTS_CHAIN = ['gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-3.8-flash-tts'];
 
+  /* لما يكون في بروكسي، الصوت بيعدي عليه — الصفحة تفضل من غير مفتاح. */
+  A.voiceUrl = function (path) {
+    var e = A.endpoint();
+    if (!e) return '';
+    return e.replace(/\/chat\/?$/, '/' + path);
+  };
+
   A.tts = async function (o) {
+    var viaProxy = A.voiceUrl('tts');
+    if (viaProxy) {
+      var pr = await postJson(viaProxy, { 'Content-Type': 'application/json' },
+        JSON.stringify({ text: o.text, voice: o.voice || 'Kore' }), null, 60000);
+      if (pr.status < 200 || pr.status >= 300) throw new ApiError(pr.status, pr.text);
+      var pj = A.parseJson(pr.text) || {};
+      if (!pj.audio) throw new ApiError(0, 'no_audio');
+      return pj.audio;
+    }
     var body = {
       contents: [{ role: 'user', parts: [{ text: o.text }] }],
       generationConfig: {
@@ -584,6 +600,16 @@ var AI = (window.AI = window.AI || {});
 
   /* ---------- voice in (transcribe a WAV) ---------- */
   A.transcribe = async function (o) {
+    var viaProxy = A.voiceUrl('stt');
+    if (viaProxy) {
+      var pr2 = await postJson(viaProxy, { 'Content-Type': 'application/json' },
+        JSON.stringify({ wav: o.wavBase64, mime: 'audio/wav' }), null, 90000);
+      if (pr2.status < 200 || pr2.status >= 300) throw new ApiError(pr2.status, pr2.text);
+      var pj2 = A.parseJson(pr2.text) || {};
+      var t2 = (pj2.text || '').trim();
+      if (!t2) throw new ApiError(0, 'no_text');
+      return t2;
+    }
     var body = {
       contents: [{
         role: 'user',
