@@ -315,7 +315,7 @@ var AI = (window.AI = window.AI || {});
     try {
       res = await fetch(A.endpoint(), {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-masaedy-client': A.CLIENT_TAG },
         body: JSON.stringify({ model: o.model, messages: msgs, stream: true }),
         signal: o.signal
       });
@@ -553,6 +553,9 @@ var AI = (window.AI = window.AI || {});
   // measured on this key: 3.8-flash-tts hits the free daily cap first, the lite + preview ids still answer
   A.TTS_CHAIN = ['gemini-3.8-flash-lite-tts', 'gemini-3.1-flash-tts-preview', 'gemini-3.8-flash-tts'];
 
+  /* توكن العميل: بيتبعت مع كل طلب للبروكسي عشان يرفض السكانرز العاديين. */
+  A.CLIENT_TAG = 'msd-9deaa5a94eb14e25b03ded04';
+
   /* لما يكون في بروكسي، الصوت بيعدي عليه — الصفحة تفضل من غير مفتاح. */
   A.voiceUrl = function (path) {
     var e = A.endpoint();
@@ -563,7 +566,7 @@ var AI = (window.AI = window.AI || {});
   A.tts = async function (o) {
     var viaProxy = A.voiceUrl('tts');
     if (viaProxy) {
-      var pr = await postJson(viaProxy, { 'Content-Type': 'application/json' },
+      var pr = await postJson(viaProxy, { 'Content-Type': 'application/json', 'x-masaedy-client': A.CLIENT_TAG },
         JSON.stringify({ text: o.text, voice: o.voice || 'Kore' }), null, 60000);
       if (pr.status < 200 || pr.status >= 300) throw new ApiError(pr.status, pr.text);
       var pj = A.parseJson(pr.text) || {};
@@ -604,7 +607,7 @@ var AI = (window.AI = window.AI || {});
   A.transcribe = async function (o) {
     var viaProxy = A.voiceUrl('stt');
     if (viaProxy) {
-      var pr2 = await postJson(viaProxy, { 'Content-Type': 'application/json' },
+      var pr2 = await postJson(viaProxy, { 'Content-Type': 'application/json', 'x-masaedy-client': A.CLIENT_TAG },
         JSON.stringify({ wav: o.wavBase64, mime: 'audio/wav' }), null, 90000);
       if (pr2.status < 200 || pr2.status >= 300) throw new ApiError(pr2.status, pr2.text);
       var pj2 = A.parseJson(pr2.text) || {};
